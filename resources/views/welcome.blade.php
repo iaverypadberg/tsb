@@ -1,192 +1,413 @@
+@php
+    /**
+     * The splash page a visitor lands on before they have uploaded anything.
+     *
+     * One screen that says what this is, then sections to scroll through that
+     * say why it is worth their time, and an address to write to at the end.
+     * Everything on it is content: the three lists below are the page, and
+     * adding, reordering or rewording an entry redraws its section.
+     */
+
+    /**
+     * Why this exists, in the order a rider runs into it.
+     *
+     * @var list<array{icon: string, title: string, body: string}>
+     */
+    $reasons = [
+        [
+            'icon' => 'truck',
+            'title' => __('Route planners do not know about traffic'),
+            'body' => __("The shortest, flattest line between two towns is very often the one with the most cars on it. Sometimes that road might be just fine, but other times it could be a traffic heavy nightmare."),
+        ],
+        [
+            'icon' => 'users',
+            'title' => __('Locals already know which roads to avoid'),
+            'body' => __("The road everyone in town steers clear of is not marked 'AVOID ME' on any map. SteerClear allows locals to flag it so riders coming through know to avoid it."),
+        ],
+        [
+            'icon' => 'exclamation-triangle',
+            'title' => __('The data exists, just not on your map'),
+            'body' => __('Traffic counts, speed limits and crash records are all public. None of them are in front of you while you are drawing a route, so the first time you learn a road is bad is usually from the shoulder of it.'),
+        ]
+    ];
+
+    /**
+     * What "AADT" means, for the rider who has not met the term before.
+     *
+     * Built here rather than written into the sentence below so the markup
+     * is in one place, and styled after <flux:link> — a bare <a> has no
+     * styling at all once Tailwind's reset has been over it. The underline
+     * sits closer than that component's does, because this link wraps across
+     * two lines of body text and Flux's offset puts the rule into the line
+     * underneath it.
+     */
+    $aadtLink = '<a href="https://en.wikipedia.org/wiki/Annual_average_daily_traffic" target="_blank" rel="noopener noreferrer" class="font-medium underline underline-offset-3 decoration-current/40 hover:decoration-current">'.__('AADT').'</a>';
+
+    /**
+     * What a rider does with a new route, in the order they do it.
+     *
+     * A body may carry a link, in which case it is an HtmlString: Blade's
+     * {{ }} escapes a plain string and hands an Htmlable straight through,
+     * so the markup here renders while everything around it stays escaped.
+     *
+     * @var list<array{title: string, body: string|\Illuminate\Support\HtmlString}>
+     */
+    $steps = [
+        [
+            'title' => __('Plan it where you always do'),
+            'body' => __('Build the route in RWGPS, Strava or anywhere else, then export it as a GPX file.'),
+        ],
+        [
+            'title' => __('Upload the GPX file'),
+            'body' => __('You know how to do this, no account needed.'),
+        ],
+        [
+            'title' => __('Read the road before you ride it'),
+            'body' => new Illuminate\Support\HtmlString(__('Every potentially busy road (those with :link recordings) along the route shows traffic, crash and speed limit data with a shareable breakdown.', ['link' => $aadtLink])),
+        ],
+    ];
+
+    /**
+     * What the breakdown puts under a route.
+     *
+     * @var list<array{icon: string, title: string, body: string}>
+     */
+    $shows = [
+        [
+            'icon' => 'signal',
+            'title' => __('Traffic volume'),
+            'body' => new Illuminate\Support\HtmlString(__('Average Annual Daily Traffic(:link) sourced from publically available state records.', ['link' => $aadtLink])),
+        ],
+        [
+            'icon' => 'bolt',
+            'title' => __('Speed limits'),
+            'body' => __('Speed limit data taken from Open Street Maps(OSM). OSM is open source and relies on volunteers to fill in data, so some speed limits might be missing.'),
+        ],
+        [
+            'icon' => 'exclamation-triangle',
+            'title' => __('Crash reports'),
+            'body' => __('Crash report data sourced from publically available state records.'),
+        ],
+        [
+            'icon' => 'flag',
+            'title' => __('Roads riders have flagged'),
+            'body' => __('Local knowledge reviewed and verified by admins.'),
+        ],
+    ];
+
+    /**
+     * The address the contact section offers for feedback.
+     */
+    $contactEmail = 'iaverypadberg@gmail.com';
+@endphp
+
 <!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="dark">
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="dark motion-safe:scroll-smooth">
     <head>
         @include('partials.head', ['title' => __('Welcome')])
     </head>
-    <body class="bg-[#FDFDFC] dark:bg-[#0a0a0a] text-[#1b1b18] flex p-6 lg:p-8 items-center lg:justify-center min-h-screen flex-col">
-        <header class="w-full lg:max-w-4xl max-w-[335px] mb-6 not-has-[nav]:hidden">
-            @if (Route::has('login'))
-                <nav class="flex items-center justify-end gap-4">
-                    @auth
-                        <a
-                            href="{{ route('dashboard') }}"
-                            class="inline-block px-5 py-1.5 dark:text-[#EDEDEC] border-[#19140035] hover:border-[#1915014a] border text-[#1b1b18] dark:border-[#3E3E3A] dark:hover:border-[#62605b] rounded-sm text-sm leading-normal"
-                        >
-                            Home
-                        </a>
-                    @else
-                        <a
-                            href="{{ route('login') }}"
-                            class="inline-block px-5 py-1.5 dark:text-[#EDEDEC] text-[#1b1b18] border border-transparent hover:border-[#19140035] dark:hover:border-[#3E3E3A] rounded-sm text-sm leading-normal"
-                        >
-                            Log in
-                        </a>
 
-                        @if (Route::has('register'))
-                            <a
-                                href="{{ route('register') }}"
-                                class="inline-block px-5 py-1.5 dark:text-[#EDEDEC] border-[#19140035] hover:border-[#1915014a] border text-[#1b1b18] dark:border-[#3E3E3A] dark:hover:border-[#62605b] rounded-sm text-sm leading-normal">
-                                Register
-                            </a>
-                        @endif
-                    @endauth
+    <body class="min-h-screen bg-white text-zinc-800 antialiased dark:bg-zinc-800 dark:text-zinc-200">
+        {{-- Thin and translucent, so the artwork behind it is never cut in two
+             by a solid band while the visitor is still on the first screen. --}}
+        <header
+            class="sticky top-0 z-50 border-b border-zinc-200/80 bg-white/80 backdrop-blur dark:border-zinc-700/80 dark:bg-zinc-800/80"
+        >
+            <div class="mx-auto flex max-w-6xl items-center gap-4 px-6 py-3">
+                <x-app-logo href="{{ route('home') }}" />
+
+                {{-- The in-page links are the first thing to go on a narrow
+                     screen: the page scrolls, and the buttons are what a
+                     visitor on a phone actually came for. --}}
+                <nav class="ms-4 hidden items-center gap-6 text-sm md:flex" aria-label="{{ __('Sections of this page') }}">
+                    <a href="#why" class="text-zinc-600 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-white">{{ __('Why it matters') }}</a>
+                    <a href="#how" class="text-zinc-600 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-white">{{ __('How it works') }}</a>
+                    <a href="#contact" class="text-zinc-600 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-white">{{ __('Contact') }}</a>
                 </nav>
-            @endif
+
+                <flux:spacer />
+
+                @auth
+                    <flux:button :href="route('dashboard')" variant="primary" size="sm">
+                        {{ __('Open the app') }}
+                    </flux:button>
+                @else
+                    <flux:button :href="route('login')" variant="subtle" size="sm">
+                        {{ __('Log in') }}
+                    </flux:button>
+
+                    {{-- The long label does not fit beside the mark and the
+                         log-in button on a phone, so the phone gets the short
+                         one rather than losing the button. --}}
+                    <flux:button :href="route('register')" variant="primary" size="sm">
+                        <span class="sm:hidden">{{ __('Sign up') }}</span>
+                        <span class="max-sm:hidden">{{ __('Create an account') }}</span>
+                    </flux:button>
+                @endauth
+            </div>
         </header>
-        <div class="flex items-center justify-center w-full transition-opacity opacity-100 duration-750 lg:grow starting:opacity-0">
-            <main class="flex max-w-[335px] w-full flex-col-reverse lg:max-w-4xl lg:flex-row">
-                <div class="text-[13px] leading-[20px] flex-1 p-6 pb-12 lg:p-20 bg-white dark:bg-[#161615] dark:text-[#EDEDEC] shadow-[inset_0px_0px_0px_1px_rgba(26,26,0,0.16)] dark:shadow-[inset_0px_0px_0px_1px_#fffaed2d] rounded-es-lg rounded-ee-lg lg:rounded-ss-lg lg:rounded-ee-none">
-                    <h1 class="mb-1 text-xl font-medium">Some roads just suck to ride on. <br>We recommend you steer clear of them.</h1>
-                    <p class="mb-2 text-[#706f6c] dark:text-[#A1A09A]">Try uploading one of your own routes, no account needed.</p>
-                    <ul class="flex flex-col mb-4 lg:mb-6">
-                        <li class="flex items-center gap-4 py-2 relative before:border-l before:border-[#e3e3e0] dark:before:border-[#3E3E3A] before:top-1/2 before:bottom-0 before:left-[0.4rem] before:absolute">
-                            <span class="relative py-1 bg-white dark:bg-[#161615]">
-                                <span class="flex items-center justify-center rounded-full bg-[#FDFDFC] dark:bg-[#161615] shadow-[0px_0px_1px_0px_rgba(0,0,0,0.03),0px_1px_2px_0px_rgba(0,0,0,0.06)] w-3.5 h-3.5 border dark:border-[#3E3E3A] border-[#e3e3e0]">
-                                    <span class="rounded-full bg-[#dbdbd7] dark:bg-[#3E3E3A] w-1.5 h-1.5"></span>
-                                </span>
-                            </span>
-                            <span>
-                                View traffic along your GPX 
-                                <a href="/routes" target="_blank" class="inline-flex items-center space-x-1 font-medium underline underline-offset-4 text-[#f53003] dark:text-[#FF4433] ms-1">
-                                    <span>route</span>
-                                    <svg
-                                        width="10"
-                                        height="11"
-                                        viewBox="0 0 10 11"
-                                        fill="none"
-                                        xmlns="http://www.w3.org/2000/svg"
-                                        class="w-2.5 h-2.5"
-                                    >
-                                        <path
-                                            d="M7.70833 6.95834V2.79167H3.54167M2.5 8L7.5 3.00001"
-                                            stroke="currentColor"
-                                            stroke-linecap="square"
-                                        />
-                                    </svg>
-                                </a>
-                            </span>
-                        </li>
-                        <li class="flex items-center gap-4 py-2 relative before:border-l before:border-[#e3e3e0] dark:before:border-[#3E3E3A] before:bottom-1/2 before:top-0 before:start-[0.4rem] before:absolute">
-                            <span class="relative py-1 bg-white dark:bg-[#161615]">
-                                <span class="flex items-center justify-center rounded-full bg-[#FDFDFC] dark:bg-[#161615] shadow-[0px_0px_1px_0px_rgba(0,0,0,0.03),0px_1px_2px_0px_rgba(0,0,0,0.06)] w-3.5 h-3.5 border dark:border-[#3E3E3A] border-[#e3e3e0]">
-                                    <span class="rounded-full bg-[#dbdbd7] dark:bg-[#3E3E3A] w-1.5 h-1.5"></span>
-                                </span>
-                            </span>
-                            <span>
-                                Make an account and help us
-                                <a href="/flags" class="inline-flex items-center space-x-1 font-medium underline underline-offset-4 text-[#f53003] dark:text-[#FF4433] ms-1">
-                                    <span>flag dangerous roads</span>
-                                    <svg
-                                        width="10"
-                                        height="11"
-                                        viewBox="0 0 10 11"
-                                        fill="none"
-                                        xmlns="http://www.w3.org/2000/svg"
-                                        class="w-2.5 h-2.5"
-                                    >
-                                        <path
-                                            d="M7.70833 6.95834V2.79167H3.54167M2.5 8L7.5 3.00001"
-                                            stroke="currentColor"
-                                            stroke-linecap="square"
-                                        />
-                                    </svg>
-                                </a>
-                            </span>
-                        </li>
-                    </ul>
-                    {{-- <ul class="flex gap-3 text-sm leading-normal">
-                        <li>
-                            <a href="https://cloud.laravel.com" target="_blank" class="inline-block dark:bg-[#eeeeec] dark:border-[#eeeeec] dark:text-[#1C1C1A] dark:hover:bg-white dark:hover:border-white hover:bg-black hover:border-black px-5 py-1.5 bg-[#1b1b18] rounded-sm border border-black text-white text-sm leading-normal">
-                                Upload
-                            </a>
-                        </li>
-                    </ul> --}}
+
+        <main>
+            {{-- The splash: mark, name, tagline, and room for the artwork. --}}
+            <section class="relative isolate overflow-hidden">
+                {{-- Backdrop.
+                     ====================================================
+                     ARTWORK SLOT 1 of 2 — the full-bleed background.
+
+                     Replace the two gradient layers below with the image
+                     when there is one, and keep it behind the text:
+
+                     <img
+                         src="{{ asset('images/hero-backdrop.jpg') }}"
+                         alt=""
+                         class="size-full object-cover opacity-30"
+                     />
+
+                     It carries no information, so it stays aria-hidden and
+                     its alt text stays empty. --}}
+                <div aria-hidden="true" class="pointer-events-none absolute inset-0 -z-10">
+                    <div class="absolute inset-0 bg-gradient-to-b from-zinc-100 via-white to-white dark:from-zinc-900 dark:via-zinc-800 dark:to-zinc-800"></div>
+                    <div class="absolute inset-x-0 top-0 h-[40rem] bg-[radial-gradient(60%_60%_at_50%_0%,rgba(16,185,129,0.18),transparent_70%)]"></div>
                 </div>
-                <div class="bg-[#fff2f2] dark:bg-[#1D0002] relative lg:-ml-px -mb-px lg:mb-0 rounded-t-lg lg:rounded-t-none lg:rounded-r-lg aspect-[335/364] lg:aspect-auto w-full lg:w-[438px] shrink-0 overflow-hidden">
-                    {{-- Laravel Logo --}}
-                    {{-- <svg class="w-full text-[#F53003] dark:text-[#F61500] transition-all translate-y-0 opacity-100 max-w-none duration-750 starting:opacity-0 motion-safe:starting:translate-y-6" viewBox="0 0 438 104" fill="none" xmlns="http://www.w3.org/2000/svg">
-                        <path d="M17.2036 -3H0V102.197H49.5189V86.7187H17.2036V-3Z" fill="currentColor" />
-                        <path d="M110.256 41.6337C108.061 38.1275 104.945 35.3731 100.905 33.3681C96.8667 31.3647 92.8016 30.3618 88.7131 30.3618C83.4247 30.3618 78.5885 31.3389 74.201 33.2923C69.8111 35.2456 66.0474 37.928 62.9059 41.3333C59.7643 44.7401 57.3198 48.6726 55.5754 53.1293C53.8287 57.589 52.9572 62.274 52.9572 67.1813C52.9572 72.1925 53.8287 76.8995 55.5754 81.3069C57.3191 85.7173 59.7636 89.6241 62.9059 93.0293C66.0474 96.4361 69.8119 99.1155 74.201 101.069C78.5885 103.022 83.4247 103.999 88.7131 103.999C92.8016 103.999 96.8667 102.997 100.905 100.994C104.945 98.9911 108.061 96.2359 110.256 92.7282V102.195H126.563V32.1642H110.256V41.6337ZM108.76 75.7472C107.762 78.4531 106.366 80.8078 104.572 82.8112C102.776 84.8161 100.606 86.4183 98.0637 87.6206C95.5202 88.823 92.7004 89.4238 89.6103 89.4238C86.5178 89.4238 83.7252 88.823 81.2324 87.6206C78.7388 86.4183 76.5949 84.8161 74.7998 82.8112C73.004 80.8078 71.6319 78.4531 70.6856 75.7472C69.7356 73.0421 69.2644 70.1868 69.2644 67.1821C69.2644 64.1758 69.7356 61.3205 70.6856 58.6154C71.6319 55.9102 73.004 53.5571 74.7998 51.5522C76.5949 49.5495 78.738 47.9451 81.2324 46.7427C83.7252 45.5404 86.5178 44.9396 89.6103 44.9396C92.7012 44.9396 95.5202 45.5404 98.0637 46.7427C100.606 47.9451 102.776 49.5487 104.572 51.5522C106.367 53.5571 107.762 55.9102 108.76 58.6154C109.756 61.3205 110.256 64.1758 110.256 67.1821C110.256 70.1868 109.756 73.0421 108.76 75.7472Z" fill="currentColor" />
-                        <path d="M242.805 41.6337C240.611 38.1275 237.494 35.3731 233.455 33.3681C229.416 31.3647 225.351 30.3618 221.262 30.3618C215.974 30.3618 211.138 31.3389 206.75 33.2923C202.36 35.2456 198.597 37.928 195.455 41.3333C192.314 44.7401 189.869 48.6726 188.125 53.1293C186.378 57.589 185.507 62.274 185.507 67.1813C185.507 72.1925 186.378 76.8995 188.125 81.3069C189.868 85.7173 192.313 89.6241 195.455 93.0293C198.597 96.4361 202.361 99.1155 206.75 101.069C211.138 103.022 215.974 103.999 221.262 103.999C225.351 103.999 229.416 102.997 233.455 100.994C237.494 98.9911 240.611 96.2359 242.805 92.7282V102.195H259.112V32.1642H242.805V41.6337ZM241.31 75.7472C240.312 78.4531 238.916 80.8078 237.122 82.8112C235.326 84.8161 233.156 86.4183 230.614 87.6206C228.07 88.823 225.251 89.4238 222.16 89.4238C219.068 89.4238 216.275 88.823 213.782 87.6206C211.289 86.4183 209.145 84.8161 207.35 82.8112C205.554 80.8078 204.182 78.4531 203.236 75.7472C202.286 73.0421 201.814 70.1868 201.814 67.1821C201.814 64.1758 202.286 61.3205 203.236 58.6154C204.182 55.9102 205.554 53.5571 207.35 51.5522C209.145 49.5495 211.288 47.9451 213.782 46.7427C216.275 45.5404 219.068 44.9396 222.16 44.9396C225.251 44.9396 228.07 45.5404 230.614 46.7427C233.156 47.9451 235.326 49.5487 237.122 51.5522C238.917 53.5571 240.312 55.9102 241.31 58.6154C242.306 61.3205 242.806 64.1758 242.806 67.1821C242.805 70.1868 242.305 73.0421 241.31 75.7472Z" fill="currentColor" />
-                        <path d="M438 -3H421.694V102.197H438V-3Z" fill="currentColor" />
-                        <path d="M139.43 102.197H155.735V48.2834H183.712V32.1665H139.43V102.197Z" fill="currentColor" />
-                        <path d="M324.49 32.1665L303.995 85.794L283.498 32.1665H266.983L293.748 102.197H314.242L341.006 32.1665H324.49Z" fill="currentColor" />
-                        <path d="M376.571 30.3656C356.603 30.3656 340.797 46.8497 340.797 67.1828C340.797 89.6597 356.094 104 378.661 104C391.29 104 399.354 99.1488 409.206 88.5848L398.189 80.0226C398.183 80.031 389.874 90.9895 377.468 90.9895C363.048 90.9895 356.977 79.3111 356.977 73.269H411.075C413.917 50.1328 398.775 30.3656 376.571 30.3656ZM357.02 61.0967C357.145 59.7487 359.023 43.3761 376.442 43.3761C393.861 43.3761 395.978 59.7464 396.099 61.0967H357.02Z" fill="currentColor" />
-                    </svg> --}}
 
-                    <svg class="w-full text-[#F53003] dark:text-[#F61500] mt-10 transition-all translate-y-0 opacity-100 max-w-none duration-750 starting:opacity-0 motion-safe:starting:translate-y-6" width="410" height="65" viewBox="0 0 410 65" fill="none" xmlns="http://www.w3.org/2000/svg">
-                        <path d="M36.4799 18.48C34.2399 17.2533 31.9466 16.24 29.5999 15.44C27.3066 14.64 25.1466 14.24 23.1199 14.24C20.6133 14.24 18.6399 14.7467 17.1999 15.76C15.7599 16.7733 15.0399 18.2933 15.0399 20.32C15.0399 21.7067 15.5733 22.96 16.6399 24.08C17.7599 25.1467 19.1733 26.1067 20.8799 26.96C22.6399 27.8133 24.4533 28.5867 26.3199 29.28C28.6133 30.1333 30.8266 31.2267 32.9599 32.56C35.0933 33.84 36.8533 35.6267 38.2399 37.92C39.6266 40.16 40.3199 43.1467 40.3199 46.88C40.3199 49.8667 39.5466 52.64 37.9999 55.2C36.4533 57.76 34.1866 59.84 31.1999 61.44C28.2133 62.9867 24.5333 63.76 20.1599 63.76C16.7999 63.76 13.3599 63.2533 9.83994 62.24C6.37327 61.2267 3.09328 59.6267 -5.84126e-05 57.44L5.11994 48.4C7.14661 49.8933 9.46661 51.12 12.0799 52.08C14.6933 53.04 17.0399 53.52 19.1199 53.52C20.5066 53.52 21.8933 53.3333 23.2799 52.96C24.7199 52.5333 25.8933 51.84 26.7999 50.88C27.7599 49.92 28.2399 48.5867 28.2399 46.88C28.2399 45.12 27.3866 43.6 25.6799 42.32C24.0266 40.9867 22.0266 39.8667 19.6799 38.96C17.8666 38.2667 15.9999 37.4667 14.0799 36.56C12.1599 35.6533 10.3466 34.56 8.63994 33.28C6.98661 31.9467 5.62661 30.32 4.55994 28.4C3.54661 26.4267 3.03994 24.0267 3.03994 21.2C3.03994 17.7867 3.78661 14.8267 5.27994 12.32C6.82661 9.81332 8.98661 7.83999 11.7599 6.39999C14.5333 4.90666 17.7333 4.07999 21.3599 3.91999C26.1066 3.91999 29.9466 4.47999 32.8799 5.59999C35.8666 6.71999 38.5333 8.05333 40.8799 9.59999L36.4799 18.48ZM53.1206 12.8H64.3206V28H72.8006V36.72H64.3206V63.12H53.1206V36.72H47.6806V28H53.1206V12.8ZM98.5249 64.08C94.2583 64.08 90.6316 63.28 87.6449 61.68C84.7116 60.08 82.4716 57.8667 80.9249 55.04C79.3783 52.2133 78.6049 48.96 78.6049 45.28C78.6049 41.76 79.5116 38.5867 81.3249 35.76C83.1383 32.9333 85.5649 30.6933 88.6049 29.04C91.6449 27.3333 95.0316 26.48 98.7649 26.48C103.778 26.48 107.885 27.9467 111.085 30.88C114.338 33.76 116.445 37.9467 117.405 43.44L91.8049 51.6C93.5116 53.5733 95.8316 54.56 98.7649 54.56C99.9916 54.56 101.165 54.3467 102.285 53.92C103.458 53.4933 104.605 52.9333 105.725 52.24L110.685 60.56C108.818 61.6267 106.792 62.48 104.605 63.12C102.472 63.76 100.445 64.08 98.5249 64.08ZM89.6449 45.36L105.005 40.16C104.525 38.8267 103.752 37.68 102.685 36.72C101.618 35.7067 100.018 35.2 97.8849 35.2C95.3783 35.2 93.3783 36.0533 91.8849 37.76C90.3916 39.4667 89.6449 41.76 89.6449 44.64C89.6449 44.8533 89.6449 45.0933 89.6449 45.36ZM142.744 64.08C138.477 64.08 134.85 63.28 131.864 61.68C128.93 60.08 126.69 57.8667 125.144 55.04C123.597 52.2133 122.824 48.96 122.824 45.28C122.824 41.76 123.73 38.5867 125.544 35.76C127.357 32.9333 129.784 30.6933 132.824 29.04C135.864 27.3333 139.25 26.48 142.984 26.48C147.997 26.48 152.104 27.9467 155.304 30.88C158.557 33.76 160.664 37.9467 161.624 43.44L136.024 51.6C137.73 53.5733 140.05 54.56 142.984 54.56C144.21 54.56 145.384 54.3467 146.504 53.92C147.677 53.4933 148.824 52.9333 149.944 52.24L154.904 60.56C153.037 61.6267 151.01 62.48 148.824 63.12C146.69 63.76 144.664 64.08 142.744 64.08ZM133.864 45.36L149.224 40.16C148.744 38.8267 147.97 37.68 146.904 36.72C145.837 35.7067 144.237 35.2 142.104 35.2C139.597 35.2 137.597 36.0533 136.104 37.76C134.61 39.4667 133.864 41.76 133.864 44.64C133.864 44.8533 133.864 45.0933 133.864 45.36ZM179.842 28.16L180.722 36.16C181.736 34.1333 183.122 32.4 184.882 30.96C186.642 29.4667 188.376 28.3467 190.082 27.6C191.789 26.8 193.096 26.4 194.002 26.4L193.442 37.6C190.829 37.28 188.589 37.7067 186.722 38.88C184.856 40.0533 183.416 41.6 182.402 43.52C181.389 45.44 180.882 47.4133 180.882 49.44V63.12H169.762V28.16H179.842ZM258.966 58.24C258.326 58.7733 257.126 59.4933 255.366 60.4C253.659 61.3067 251.552 62.1067 249.046 62.8C246.539 63.4933 243.766 63.8133 240.726 63.76C236.086 63.6533 231.926 62.8267 228.246 61.28C224.619 59.68 221.526 57.52 218.966 54.8C216.459 52.08 214.539 48.96 213.206 45.44C211.872 41.92 211.206 38.16 211.206 34.16C211.206 28.1867 212.406 22.9067 214.806 18.32C217.206 13.7333 220.539 10.1333 224.806 7.51999C229.126 4.90666 234.139 3.59999 239.846 3.59999C243.792 3.59999 247.286 4.13333 250.326 5.19999C253.366 6.26666 255.846 7.41332 257.766 8.63999L253.206 19.6C251.872 18.5867 250.086 17.5467 247.846 16.48C245.659 15.36 243.126 14.8 240.246 14.8C237.259 14.8 234.459 15.6267 231.846 17.28C229.286 18.9333 227.206 21.1733 225.606 24C224.059 26.7733 223.286 29.9467 223.286 33.52C223.286 37.3067 224.006 40.64 225.446 43.52C226.886 46.3467 228.939 48.56 231.606 50.16C234.272 51.76 237.392 52.56 240.966 52.56C244.112 52.56 246.806 52.0533 249.046 51.04C251.286 50.0267 252.992 48.96 254.166 47.84L258.966 58.24ZM268.747 -7.62939e-06H279.947V63.12H268.747V-7.62939e-06ZM308.681 64.08C304.415 64.08 300.788 63.28 297.801 61.68C294.868 60.08 292.628 57.8667 291.081 55.04C289.535 52.2133 288.761 48.96 288.761 45.28C288.761 41.76 289.668 38.5867 291.481 35.76C293.295 32.9333 295.721 30.6933 298.761 29.04C301.801 27.3333 305.188 26.48 308.921 26.48C313.935 26.48 318.041 27.9467 321.241 30.88C324.495 33.76 326.601 37.9467 327.561 43.44L301.961 51.6C303.668 53.5733 305.988 54.56 308.921 54.56C310.148 54.56 311.321 54.3467 312.441 53.92C313.615 53.4933 314.761 52.9333 315.881 52.24L320.841 60.56C318.975 61.6267 316.948 62.48 314.761 63.12C312.628 63.76 310.601 64.08 308.681 64.08ZM299.801 45.36L315.161 40.16C314.681 38.8267 313.908 37.68 312.841 36.72C311.775 35.7067 310.175 35.2 308.041 35.2C305.535 35.2 303.535 36.0533 302.041 37.76C300.548 39.4667 299.801 41.76 299.801 44.64C299.801 44.8533 299.801 45.0933 299.801 45.36ZM350.42 64.08C347.167 64.08 344.207 63.44 341.54 62.16C338.927 60.8267 336.847 58.8 335.3 56.08C333.753 53.36 332.98 49.8933 332.98 45.68C332.98 41.7333 333.78 38.32 335.38 35.44C336.98 32.56 339.087 30.3467 341.7 28.8C344.313 27.2 347.087 26.4 350.02 26.4C353.433 26.4 356.02 26.96 357.78 28.08C359.54 29.1467 361.007 30.3733 362.18 31.76L362.9 28.16H373.3V63.12H362.1V58.8C361.567 59.3333 360.767 60.0267 359.7 60.88C358.687 61.7333 357.407 62.48 355.86 63.12C354.313 63.76 352.5 64.08 350.42 64.08ZM353.62 54.96C357.513 54.96 360.34 53.2 362.1 49.68V41.12C361.46 39.4133 360.34 38.0533 358.74 37.04C357.193 36.0267 355.353 35.52 353.22 35.52C350.82 35.52 348.74 36.4267 346.98 38.24C345.22 40 344.34 42.2933 344.34 45.12C344.34 46.9867 344.767 48.6667 345.62 50.16C346.473 51.6533 347.593 52.8267 348.98 53.68C350.42 54.5333 351.967 54.96 353.62 54.96ZM394.921 28.16L395.801 36.16C396.814 34.1333 398.201 32.4 399.961 30.96C401.721 29.4667 403.454 28.3467 405.161 27.6C406.867 26.8 408.174 26.4 409.081 26.4L408.521 37.6C405.907 37.28 403.667 37.7067 401.801 38.88C399.934 40.0533 398.494 41.6 397.481 43.52C396.467 45.44 395.961 47.4133 395.961 49.44V63.12H384.841V28.16H394.921Z" fill="#2F49B1"/>
-                    </svg>
+                <div class="mx-auto flex min-h-svh max-w-5xl flex-col items-center justify-center gap-8 px-6 pt-16 pb-20 text-center">
+                    <div class="flex flex-col items-center gap-6">
+                        <div class="flex size-20 items-center justify-center rounded-2xl bg-accent-content text-accent-foreground shadow-sm">
+                            <x-app-logo-icon class="size-11 fill-current text-white dark:text-black" />
+                        </div>
 
-                    {{-- 13 --}}
-                    {{-- <svg class="w-[438px] max-w-none relative -mt-[6.6rem] -ml-8 lg:ml-0 [--stroke-color:#1B1B18] dark:[--stroke-color:#FF750F]" viewBox="0 0 440 392" fill="none" xmlns="http://www.w3.org/2000/svg">
-                        <g class="mix-blend-darken dark:mix-blend-normal transition-all delay-300 opacity-100 duration-750 starting:opacity-0 text-[#1B1B18] dark:text-black">
-                            <mask id="path-1-mask" maskUnits="userSpaceOnUse" x="-0.328613" y="103" width="338" height="299" fill="black">
-                                <rect fill="white" x="-0.328613" y="103" width="338" height="299"/>
-                                <path d="M234.936 400.8C204.136 400.8 178.936 392.4 159.336 375.6C140.136 358.8 130.536 337 130.536 310.2H200.736C200.736 318.2 203.736 324.8 209.736 330C215.736 335.2 223.736 337.8 233.736 337.8C243.336 337.8 251.136 335 257.136 329.4C263.536 323.8 266.736 316.6 266.736 307.8C266.736 299.8 263.936 293.2 258.336 288C252.736 282.8 245.536 280.2 236.736 280.2H199.536V218.4H236.736C243.536 218.4 249.336 216 254.136 211.2C258.936 206.4 261.336 200.4 261.336 193.2C261.336 184.8 258.736 178.2 253.536 173.4C248.336 168.6 241.736 166.2 233.736 166.2C226.536 166.2 220.336 168.4 215.136 172.8C210.336 177.2 207.936 182.8 207.936 189.6H141.336C141.336 164.8 150.136 144.6 167.736 129C185.336 113 207.936 105 235.536 105C263.136 105 285.536 112.2 302.736 126.6C320.336 141 329.136 160 329.136 183.6C329.136 200.8 324.536 214.8 315.336 225.6C306.136 236 294.336 243.2 279.936 247.2C297.136 252 310.736 260.2 320.736 271.8C331.136 283.4 336.336 298 336.336 315.6C336.336 340.4 326.936 360.8 308.136 376.8C289.336 392.8 264.936 400.8 234.936 400.8Z"/>
-                                <path d="M26.8714 167.6H1.67139V105.2H94.6714V400.2H26.8714V167.6Z"/>
-                            </mask>
-                            <path d="M234.936 400.8C204.136 400.8 178.936 392.4 159.336 375.6C140.136 358.8 130.536 337 130.536 310.2H200.736C200.736 318.2 203.736 324.8 209.736 330C215.736 335.2 223.736 337.8 233.736 337.8C243.336 337.8 251.136 335 257.136 329.4C263.536 323.8 266.736 316.6 266.736 307.8C266.736 299.8 263.936 293.2 258.336 288C252.736 282.8 245.536 280.2 236.736 280.2H199.536V218.4H236.736C243.536 218.4 249.336 216 254.136 211.2C258.936 206.4 261.336 200.4 261.336 193.2C261.336 184.8 258.736 178.2 253.536 173.4C248.336 168.6 241.736 166.2 233.736 166.2C226.536 166.2 220.336 168.4 215.136 172.8C210.336 177.2 207.936 182.8 207.936 189.6H141.336C141.336 164.8 150.136 144.6 167.736 129C185.336 113 207.936 105 235.536 105C263.136 105 285.536 112.2 302.736 126.6C320.336 141 329.136 160 329.136 183.6C329.136 200.8 324.536 214.8 315.336 225.6C306.136 236 294.336 243.2 279.936 247.2C297.136 252 310.736 260.2 320.736 271.8C331.136 283.4 336.336 298 336.336 315.6C336.336 340.4 326.936 360.8 308.136 376.8C289.336 392.8 264.936 400.8 234.936 400.8Z" fill="currentColor"/>
-                            <path d="M26.8714 167.6H1.67139V105.2H94.6714V400.2H26.8714V167.6Z" fill="currentColor"/>
-                            <path d="M234.936 400.8C204.136 400.8 178.936 392.4 159.336 375.6C140.136 358.8 130.536 337 130.536 310.2H200.736C200.736 318.2 203.736 324.8 209.736 330C215.736 335.2 223.736 337.8 233.736 337.8C243.336 337.8 251.136 335 257.136 329.4C263.536 323.8 266.736 316.6 266.736 307.8C266.736 299.8 263.936 293.2 258.336 288C252.736 282.8 245.536 280.2 236.736 280.2H199.536V218.4H236.736C243.536 218.4 249.336 216 254.136 211.2C258.936 206.4 261.336 200.4 261.336 193.2C261.336 184.8 258.736 178.2 253.536 173.4C248.336 168.6 241.736 166.2 233.736 166.2C226.536 166.2 220.336 168.4 215.136 172.8C210.336 177.2 207.936 182.8 207.936 189.6H141.336C141.336 164.8 150.136 144.6 167.736 129C185.336 113 207.936 105 235.536 105C263.136 105 285.536 112.2 302.736 126.6C320.336 141 329.136 160 329.136 183.6C329.136 200.8 324.536 214.8 315.336 225.6C306.136 236 294.336 243.2 279.936 247.2C297.136 252 310.736 260.2 320.736 271.8C331.136 283.4 336.336 298 336.336 315.6C336.336 340.4 326.936 360.8 308.136 376.8C289.336 392.8 264.936 400.8 234.936 400.8Z" stroke="var(--stroke-color)" stroke-width="2.4" mask="url(#path-1-mask)"/>
-                            <path d="M26.8714 167.6H1.67139V105.2H94.6714V400.2H26.8714V167.6Z" stroke="var(--stroke-color)" stroke-width="2.4" mask="url(#path-1-mask)"/>
-                        </g>
+                        <h1 class="text-5xl font-semibold tracking-tight text-zinc-950 sm:text-6xl dark:text-white">
+                            {{ config('app.name', 'Laravel') }}
+                        </h1>
 
-                        <g class="transition-all delay-400 opacity-100 duration-750 starting:opacity-0 motion-safe:starting:-translate-x-[26px] text-[#F3BEC7] dark:text-[#4B0600]">
-                            <mask id="path-2-mask" maskUnits="userSpaceOnUse" x="25.3357" y="103" width="338" height="299" fill="black">
-                                <rect fill="white" x="25.3357" y="103" width="338" height="299"/>
-                                <path d="M260.6 400.8C229.8 400.8 204.6 392.4 185 375.6C165.8 358.8 156.2 337 156.2 310.2H226.4C226.4 318.2 229.4 324.8 235.4 330C241.4 335.2 249.4 337.8 259.4 337.8C269 337.8 276.8 335 282.8 329.4C289.2 323.8 292.4 316.6 292.4 307.8C292.4 299.8 289.6 293.2 284 288C278.4 282.8 271.2 280.2 262.4 280.2H225.2V218.4H262.4C269.2 218.4 275 216 279.8 211.2C284.6 206.4 287 200.4 287 193.2C287 184.8 284.4 178.2 279.2 173.4C274 168.6 267.4 166.2 259.4 166.2C252.2 166.2 246 168.4 240.8 172.8C236 177.2 233.6 182.8 233.6 189.6H167C167 164.8 175.8 144.6 193.4 129C211 113 233.6 105 261.2 105C288.8 105 311.2 112.2 328.4 126.6C346 141 354.8 160 354.8 183.6C354.8 200.8 350.2 214.8 341 225.6C331.8 236 320 243.2 305.6 247.2C322.8 252 336.4 260.2 346.4 271.8C356.8 283.4 362 298 362 315.6C362 340.4 352.6 360.8 333.8 376.8C315 392.8 290.6 400.8 260.6 400.8Z"/>
-                                <path d="M52.5357 167.6H27.3357V105.2H120.336V400.2H52.5357V167.6Z"/>
-                            </mask>
-                            <path d="M260.6 400.8C229.8 400.8 204.6 392.4 185 375.6C165.8 358.8 156.2 337 156.2 310.2H226.4C226.4 318.2 229.4 324.8 235.4 330C241.4 335.2 249.4 337.8 259.4 337.8C269 337.8 276.8 335 282.8 329.4C289.2 323.8 292.4 316.6 292.4 307.8C292.4 299.8 289.6 293.2 284 288C278.4 282.8 271.2 280.2 262.4 280.2H225.2V218.4H262.4C269.2 218.4 275 216 279.8 211.2C284.6 206.4 287 200.4 287 193.2C287 184.8 284.4 178.2 279.2 173.4C274 168.6 267.4 166.2 259.4 166.2C252.2 166.2 246 168.4 240.8 172.8C236 177.2 233.6 182.8 233.6 189.6H167C167 164.8 175.8 144.6 193.4 129C211 113 233.6 105 261.2 105C288.8 105 311.2 112.2 328.4 126.6C346 141 354.8 160 354.8 183.6C354.8 200.8 350.2 214.8 341 225.6C331.8 236 320 243.2 305.6 247.2C322.8 252 336.4 260.2 346.4 271.8C356.8 283.4 362 298 362 315.6C362 340.4 352.6 360.8 333.8 376.8C315 392.8 290.6 400.8 260.6 400.8Z" fill="currentColor"/>
-                            <path d="M52.5357 167.6H27.3357V105.2H120.336V400.2H52.5357V167.6Z" fill="currentColor"/>
-                            <path d="M260.6 400.8C229.8 400.8 204.6 392.4 185 375.6C165.8 358.8 156.2 337 156.2 310.2H226.4C226.4 318.2 229.4 324.8 235.4 330C241.4 335.2 249.4 337.8 259.4 337.8C269 337.8 276.8 335 282.8 329.4C289.2 323.8 292.4 316.6 292.4 307.8C292.4 299.8 289.6 293.2 284 288C278.4 282.8 271.2 280.2 262.4 280.2H225.2V218.4H262.4C269.2 218.4 275 216 279.8 211.2C284.6 206.4 287 200.4 287 193.2C287 184.8 284.4 178.2 279.2 173.4C274 168.6 267.4 166.2 259.4 166.2C252.2 166.2 246 168.4 240.8 172.8C236 177.2 233.6 182.8 233.6 189.6H167C167 164.8 175.8 144.6 193.4 129C211 113 233.6 105 261.2 105C288.8 105 311.2 112.2 328.4 126.6C346 141 354.8 160 354.8 183.6C354.8 200.8 350.2 214.8 341 225.6C331.8 236 320 243.2 305.6 247.2C322.8 252 336.4 260.2 346.4 271.8C356.8 283.4 362 298 362 315.6C362 340.4 352.6 360.8 333.8 376.8C315 392.8 290.6 400.8 260.6 400.8Z" stroke="var(--stroke-color)" stroke-width="2.4" mask="url(#path-2-mask)"/>
-                            <path d="M52.5357 167.6H27.3357V105.2H120.336V400.2H52.5357V167.6Z" stroke="var(--stroke-color)" stroke-width="2.4" mask="url(#path-2-mask)"/>
-                        </g>
+                        <p class="max-w-2xl text-2xl font-medium text-zinc-700 sm:text-3xl dark:text-zinc-300">
+                            {{ __("Know what you're riding into.") }}
+                        </p>
 
-                        <g class="mix-blend-color dark:mix-blend-hard-light transition-all delay-400 opacity-100 duration-750 starting:opacity-0 motion-safe:starting:-translate-x-[51px] text-[#F8B803] dark:text-[#391800]">
-                            <mask id="path-3-mask" maskUnits="userSpaceOnUse" x="51" y="103" width="338" height="299" fill="black">
-                                <rect fill="white" x="51" y="103" width="338" height="299"/>
-                                <path d="M286.264 400.8C255.464 400.8 230.264 392.4 210.664 375.6C191.464 358.8 181.864 337 181.864 310.2H252.064C252.064 318.2 255.064 324.8 261.064 330C267.064 335.2 275.064 337.8 285.064 337.8C294.664 337.8 302.464 335 308.464 329.4C314.864 323.8 318.064 316.6 318.064 307.8C318.064 299.8 315.264 293.2 309.664 288C304.064 282.8 296.864 280.2 288.064 280.2H250.864V218.4H288.064C294.864 218.4 300.664 216 305.464 211.2C310.264 206.4 312.664 200.4 312.664 193.2C312.664 184.8 310.064 178.2 304.864 173.4C299.664 168.6 293.064 166.2 285.064 166.2C277.864 166.2 271.664 168.4 266.464 172.8C261.664 177.2 259.264 182.8 259.264 189.6H192.664C192.664 164.8 201.464 144.6 219.064 129C236.664 113 259.264 105 286.864 105C314.464 105 336.864 112.2 354.064 126.6C371.664 141 380.464 160 380.464 183.6C380.464 200.8 375.864 214.8 366.664 225.6C357.464 236 345.664 243.2 331.264 247.2C348.464 252 362.064 260.2 372.064 271.8C382.464 283.4 387.664 298 387.664 315.6C387.664 340.4 378.264 360.8 359.464 376.8C340.664 392.8 316.264 400.8 286.264 400.8Z"/>
-                                <path d="M78.2 167.6H53V105.2H146V400.2H78.2V167.6Z"/>
-                            </mask>
-                            <path d="M286.264 400.8C255.464 400.8 230.264 392.4 210.664 375.6C191.464 358.8 181.864 337 181.864 310.2H252.064C252.064 318.2 255.064 324.8 261.064 330C267.064 335.2 275.064 337.8 285.064 337.8C294.664 337.8 302.464 335 308.464 329.4C314.864 323.8 318.064 316.6 318.064 307.8C318.064 299.8 315.264 293.2 309.664 288C304.064 282.8 296.864 280.2 288.064 280.2H250.864V218.4H288.064C294.864 218.4 300.664 216 305.464 211.2C310.264 206.4 312.664 200.4 312.664 193.2C312.664 184.8 310.064 178.2 304.864 173.4C299.664 168.6 293.064 166.2 285.064 166.2C277.864 166.2 271.664 168.4 266.464 172.8C261.664 177.2 259.264 182.8 259.264 189.6H192.664C192.664 164.8 201.464 144.6 219.064 129C236.664 113 259.264 105 286.864 105C314.464 105 336.864 112.2 354.064 126.6C371.664 141 380.464 160 380.464 183.6C380.464 200.8 375.864 214.8 366.664 225.6C357.464 236 345.664 243.2 331.264 247.2C348.464 252 362.064 260.2 372.064 271.8C382.464 283.4 387.664 298 387.664 315.6C387.664 340.4 378.264 360.8 359.464 376.8C340.664 392.8 316.264 400.8 286.264 400.8Z" fill="currentColor"/>
-                            <path d="M78.2 167.6H53V105.2H146V400.2H78.2V167.6Z" fill="currentColor"/>
-                            <path d="M286.264 400.8C255.464 400.8 230.264 392.4 210.664 375.6C191.464 358.8 181.864 337 181.864 310.2H252.064C252.064 318.2 255.064 324.8 261.064 330C267.064 335.2 275.064 337.8 285.064 337.8C294.664 337.8 302.464 335 308.464 329.4C314.864 323.8 318.064 316.6 318.064 307.8C318.064 299.8 315.264 293.2 309.664 288C304.064 282.8 296.864 280.2 288.064 280.2H250.864V218.4H288.064C294.864 218.4 300.664 216 305.464 211.2C310.264 206.4 312.664 200.4 312.664 193.2C312.664 184.8 310.064 178.2 304.864 173.4C299.664 168.6 293.064 166.2 285.064 166.2C277.864 166.2 271.664 168.4 266.464 172.8C261.664 177.2 259.264 182.8 259.264 189.6H192.664C192.664 164.8 201.464 144.6 219.064 129C236.664 113 259.264 105 286.864 105C314.464 105 336.864 112.2 354.064 126.6C371.664 141 380.464 160 380.464 183.6C380.464 200.8 375.864 214.8 366.664 225.6C357.464 236 345.664 243.2 331.264 247.2C348.464 252 362.064 260.2 372.064 271.8C382.464 283.4 387.664 298 387.664 315.6C387.664 340.4 378.264 360.8 359.464 376.8C340.664 392.8 316.264 400.8 286.264 400.8Z" stroke="var(--stroke-color)" stroke-width="2.4" mask="url(#path-3-mask)"/>
-                            <path d="M78.2 167.6H53V105.2H146V400.2H78.2V167.6Z" stroke="var(--stroke-color)" stroke-width="2.4" mask="url(#path-3-mask)"/>
-                        </g>
+                        <p class="max-w-xl text-base text-zinc-600 dark:text-zinc-400">
+                            {{ __('Upload a route and see the traffic, speed limits and crash history on every road along it — before you are out there in survival mode.') }}
+                        </p>
+                    </div>
 
-                        <g class="mix-blend-multiply dark:mix-blend-normal transition-all delay-400 opacity-100 duration-750 starting:opacity-0 motion-safe:starting:-translate-x-[78px] text-[#F3BEC7] dark:text-[#733000]">
-                            <mask id="path-4-mask" maskUnits="userSpaceOnUse" x="76.6643" y="103" width="338" height="299" fill="black">
-                                <rect fill="white" x="76.6643" y="103" width="338" height="299"/>
-                                <path d="M311.929 400.8C281.129 400.8 255.929 392.4 236.329 375.6C217.129 358.8 207.529 337 207.529 310.2H277.729C277.729 318.2 280.729 324.8 286.729 330C292.729 335.2 300.729 337.8 310.729 337.8C320.329 337.8 328.129 335 334.129 329.4C340.529 323.8 343.729 316.6 343.729 307.8C343.729 299.8 340.929 293.2 335.329 288C329.729 282.8 322.529 280.2 313.729 280.2H276.529V218.4H313.729C320.529 218.4 326.329 216 331.129 211.2C335.929 206.4 338.329 200.4 338.329 193.2C338.329 184.8 335.729 178.2 330.529 173.4C325.329 168.6 318.729 166.2 310.729 166.2C303.529 166.2 297.329 168.4 292.129 172.8C287.329 177.2 284.929 182.8 284.929 189.6H218.329C218.329 164.8 227.129 144.6 244.729 129C262.329 113 284.929 105 312.529 105C340.129 105 362.529 112.2 379.729 126.6C397.329 141 406.129 160 406.129 183.6C406.129 200.8 401.529 214.8 392.329 225.6C383.129 236 371.329 243.2 356.929 247.2C374.129 252 387.729 260.2 397.729 271.8C408.129 283.4 413.329 298 413.329 315.6C413.329 340.4 403.929 360.8 385.129 376.8C366.329 392.8 341.929 400.8 311.929 400.8Z"/>
-                                <path d="M103.864 167.6H78.6643V105.2H171.664V400.2H103.864V167.6Z"/>
-                            </mask>
-                            <path d="M311.929 400.8C281.129 400.8 255.929 392.4 236.329 375.6C217.129 358.8 207.529 337 207.529 310.2H277.729C277.729 318.2 280.729 324.8 286.729 330C292.729 335.2 300.729 337.8 310.729 337.8C320.329 337.8 328.129 335 334.129 329.4C340.529 323.8 343.729 316.6 343.729 307.8C343.729 299.8 340.929 293.2 335.329 288C329.729 282.8 322.529 280.2 313.729 280.2H276.529V218.4H313.729C320.529 218.4 326.329 216 331.129 211.2C335.929 206.4 338.329 200.4 338.329 193.2C338.329 184.8 335.729 178.2 330.529 173.4C325.329 168.6 318.729 166.2 310.729 166.2C303.529 166.2 297.329 168.4 292.129 172.8C287.329 177.2 284.929 182.8 284.929 189.6H218.329C218.329 164.8 227.129 144.6 244.729 129C262.329 113 284.929 105 312.529 105C340.129 105 362.529 112.2 379.729 126.6C397.329 141 406.129 160 406.129 183.6C406.129 200.8 401.529 214.8 392.329 225.6C383.129 236 371.329 243.2 356.929 247.2C374.129 252 387.729 260.2 397.729 271.8C408.129 283.4 413.329 298 413.329 315.6C413.329 340.4 403.929 360.8 385.129 376.8C366.329 392.8 341.929 400.8 311.929 400.8Z" fill="currentColor"/>
-                            <path d="M103.864 167.6H78.6643V105.2H171.664V400.2H103.864V167.6Z" fill="currentColor"/>
-                            <path d="M311.929 400.8C281.129 400.8 255.929 392.4 236.329 375.6C217.129 358.8 207.529 337 207.529 310.2H277.729C277.729 318.2 280.729 324.8 286.729 330C292.729 335.2 300.729 337.8 310.729 337.8C320.329 337.8 328.129 335 334.129 329.4C340.529 323.8 343.729 316.6 343.729 307.8C343.729 299.8 340.929 293.2 335.329 288C329.729 282.8 322.529 280.2 313.729 280.2H276.529V218.4H313.729C320.529 218.4 326.329 216 331.129 211.2C335.929 206.4 338.329 200.4 338.329 193.2C338.329 184.8 335.729 178.2 330.529 173.4C325.329 168.6 318.729 166.2 310.729 166.2C303.529 166.2 297.329 168.4 292.129 172.8C287.329 177.2 284.929 182.8 284.929 189.6H218.329C218.329 164.8 227.129 144.6 244.729 129C262.329 113 284.929 105 312.529 105C340.129 105 362.529 112.2 379.729 126.6C397.329 141 406.129 160 406.129 183.6C406.129 200.8 401.529 214.8 392.329 225.6C383.129 236 371.329 243.2 356.929 247.2C374.129 252 387.729 260.2 397.729 271.8C408.129 283.4 413.329 298 413.329 315.6C413.329 340.4 403.929 360.8 385.129 376.8C366.329 392.8 341.929 400.8 311.929 400.8Z" stroke="var(--stroke-color)" stroke-width="2.4" mask="url(#path-4-mask)"/>
-                            <path d="M103.864 167.6H78.6643V105.2H171.664V400.2H103.864V167.6Z" stroke="var(--stroke-color)" stroke-width="2.4" mask="url(#path-4-mask)"/>
-                        </g>
+                    <div class="flex flex-wrap items-center justify-center gap-3">
+                        <flux:button :href="route('routes.index')" variant="primary" icon="arrow-up-tray">
+                            {{ __('Upload a route') }}
+                        </flux:button>
 
-                        <g class="mix-blend-hard-light transition-all delay-400 opacity-100 duration-750 starting:opacity-0 motion-safe:starting:-translate-x-[102px] text-[#F3BEC7] dark:text-[#4B0600]">
-                            <mask id="path-5-mask" maskUnits="userSpaceOnUse" x="102.329" y="103" width="338" height="299" fill="black">
-                                <rect fill="white" x="102.329" y="103" width="338" height="299"/>
-                                <path d="M337.593 400.8C306.793 400.8 281.593 392.4 261.993 375.6C242.793 358.8 233.193 337 233.193 310.2H303.393C303.393 318.2 306.393 324.8 312.393 330C318.393 335.2 326.393 337.8 336.393 337.8C345.993 337.8 353.793 335 359.793 329.4C366.193 323.8 369.393 316.6 369.393 307.8C369.393 299.8 366.593 293.2 360.993 288C355.393 282.8 348.193 280.2 339.393 280.2H302.193V218.4H339.393C346.193 218.4 351.993 216 356.793 211.2C361.593 206.4 363.993 200.4 363.993 193.2C363.993 184.8 361.393 178.2 356.193 173.4C350.993 168.6 344.393 166.2 336.393 166.2C329.193 166.2 322.993 168.4 317.793 172.8C312.993 177.2 310.593 182.8 310.593 189.6H243.993C243.993 164.8 252.793 144.6 270.393 129C287.993 113 310.593 105 338.193 105C365.793 105 388.193 112.2 405.393 126.6C422.993 141 431.793 160 431.793 183.6C431.793 200.8 427.193 214.8 417.993 225.6C408.793 236 396.993 243.2 382.593 247.2C399.793 252 413.393 260.2 423.393 271.8C433.793 283.4 438.993 298 438.993 315.6C438.993 340.4 429.593 360.8 410.793 376.8C391.993 392.8 367.593 400.8 337.593 400.8Z"/>
-                                <path d="M129.529 167.6H104.329V105.2H197.329V400.2H129.529V167.6Z"/>
-                            </mask>
-                            <path d="M337.593 400.8C306.793 400.8 281.593 392.4 261.993 375.6C242.793 358.8 233.193 337 233.193 310.2H303.393C303.393 318.2 306.393 324.8 312.393 330C318.393 335.2 326.393 337.8 336.393 337.8C345.993 337.8 353.793 335 359.793 329.4C366.193 323.8 369.393 316.6 369.393 307.8C369.393 299.8 366.593 293.2 360.993 288C355.393 282.8 348.193 280.2 339.393 280.2H302.193V218.4H339.393C346.193 218.4 351.993 216 356.793 211.2C361.593 206.4 363.993 200.4 363.993 193.2C363.993 184.8 361.393 178.2 356.193 173.4C350.993 168.6 344.393 166.2 336.393 166.2C329.193 166.2 322.993 168.4 317.793 172.8C312.993 177.2 310.593 182.8 310.593 189.6H243.993C243.993 164.8 252.793 144.6 270.393 129C287.993 113 310.593 105 338.193 105C365.793 105 388.193 112.2 405.393 126.6C422.993 141 431.793 160 431.793 183.6C431.793 200.8 427.193 214.8 417.993 225.6C408.793 236 396.993 243.2 382.593 247.2C399.793 252 413.393 260.2 423.393 271.8C433.793 283.4 438.993 298 438.993 315.6C438.993 340.4 429.593 360.8 410.793 376.8C391.993 392.8 367.593 400.8 337.593 400.8Z" fill="currentColor"/>
-                            <path d="M129.529 167.6H104.329V105.2H197.329V400.2H129.529V167.6Z" fill="currentColor"/>
-                            <path d="M337.593 400.8C306.793 400.8 281.593 392.4 261.993 375.6C242.793 358.8 233.193 337 233.193 310.2H303.393C303.393 318.2 306.393 324.8 312.393 330C318.393 335.2 326.393 337.8 336.393 337.8C345.993 337.8 353.793 335 359.793 329.4C366.193 323.8 369.393 316.6 369.393 307.8C369.393 299.8 366.593 293.2 360.993 288C355.393 282.8 348.193 280.2 339.393 280.2H302.193V218.4H339.393C346.193 218.4 351.993 216 356.793 211.2C361.593 206.4 363.993 200.4 363.993 193.2C363.993 184.8 361.393 178.2 356.193 173.4C350.993 168.6 344.393 166.2 336.393 166.2C329.193 166.2 322.993 168.4 317.793 172.8C312.993 177.2 310.593 182.8 310.593 189.6H243.993C243.993 164.8 252.793 144.6 270.393 129C287.993 113 310.593 105 338.193 105C365.793 105 388.193 112.2 405.393 126.6C422.993 141 431.793 160 431.793 183.6C431.793 200.8 427.193 214.8 417.993 225.6C408.793 236 396.993 243.2 382.593 247.2C399.793 252 413.393 260.2 423.393 271.8C433.793 283.4 438.993 298 438.993 315.6C438.993 340.4 429.593 360.8 410.793 376.8C391.993 392.8 367.593 400.8 337.593 400.8Z" stroke="var(--stroke-color)" stroke-width="2.4" mask="url(#path-5-mask)"/>
-                            <path d="M129.529 167.6H104.329V105.2H197.329V400.2H129.529V167.6Z" stroke="var(--stroke-color)" stroke-width="2.4" mask="url(#path-5-mask)"/>
-                        </g>
-                    </svg> --}}
-                    {{-- <div class="absolute inset-0 rounded-t-lg lg:rounded-t-none lg:rounded-r-lg shadow-[inset_0px_0px_0px_1px_rgba(26,26,0,0.16)] dark:shadow-[inset_0px_0px_0px_1px_#fffaed2d]"></div> --}}
+                        {{-- Flagging a road needs an account, so a visitor
+                             without one is sent to the sign-up rather than
+                             into a login wall. --}}
+                        <flux:button :href="auth()->check() ? route('flags.index') : route('register')" variant="filled" icon="flag">
+                            {{ __('Flag a road') }}
+                        </flux:button>
+                    </div>
+
+                    <p class="text-sm text-zinc-500 dark:text-zinc-400">
+                        {{ __('No account needed to upload a route.') }}
+                    </p>
+
+                    {{-- ====================================================
+                         ARTWORK SLOT 2 of 2 — the hero image.
+
+                         Replace this whole placeholder block with the art or
+                         a screenshot, keeping the frame around it:
+
+                         <img
+                             src="{{ asset('images/hero.png') }}"
+                             alt="{{ __('A route with its busiest roads marked in red') }}"
+                             class="w-full rounded-2xl border border-zinc-200 shadow-xl dark:border-zinc-700"
+                         />
+                         ==================================================== --}}
+                    <div
+                        class="relative mt-4 grid aspect-video w-full max-w-4xl place-items-center overflow-hidden rounded-2xl border-2 border-dashed border-zinc-300 bg-white/60 dark:border-zinc-600 dark:bg-zinc-900/40"
+                        data-test="hero-artwork"
+                    >
+                        <x-placeholder-pattern class="absolute inset-0 size-full stroke-zinc-900/10 dark:stroke-white/10" />
+
+                        <div class="relative flex flex-col items-center gap-2 p-6 text-zinc-500 dark:text-zinc-400">
+                            <flux:icon.photo class="size-8" />
+                            <span class="text-sm font-medium">{{ __('Artwork goes here') }}</span>
+                        </div>
+                    </div>
+
+                    {{-- Says plainly that there is more below, for a visitor
+                         who landed on a screen the splash fills exactly. --}}
+                    <a
+                        href="#why"
+                        class="mt-2 inline-flex items-center gap-1.5 text-sm text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white"
+                    >
+                        {{ __('Why this exists') }}
+                        <flux:icon.chevron-down class="size-4" />
+                    </a>
                 </div>
-            </main>
-        </div>
+            </section>
 
-        @if (Route::has('login'))
-            <div class="h-14.5 hidden lg:block"></div>
-        @endif
+            {{-- scroll-mt keeps the sticky header from landing on top of a
+                 heading when one of the nav links jumps here. --}}
+            <section id="why" class="scroll-mt-20 border-t border-zinc-200 bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900" data-test="why">
+                <div class="mx-auto flex max-w-6xl flex-col gap-10 px-6 py-20">
+                    <div class="flex max-w-2xl flex-col gap-3">
+                        <flux:heading size="xl" level="2">{{ __('Why it matters') }}</flux:heading>
+
+                        <flux:text class="text-base">
+                            {{ __("Planning a ride somewhere new is usually a series of best guesses. Sometimes, you guess wrong and end up on a road with 60mph semi trucks. Wouldn't it be great to know that ahead of time?") }}
+                        </flux:text>
+                    </div>
+
+                    <div class="grid gap-6 md:grid-cols-3">
+                        @foreach ($reasons as $reason)
+                            <div class="flex flex-col gap-3 rounded-xl border border-zinc-200 bg-white p-6 dark:border-zinc-700 dark:bg-zinc-800">
+                                <span class="flex size-10 items-center justify-center rounded-lg bg-zinc-100 text-zinc-700 dark:bg-zinc-700 dark:text-zinc-200" aria-hidden="true">
+                                    <flux:icon :name="$reason['icon']" class="size-5" />
+                                </span>
+
+                                <flux:heading level="3">{{ $reason['title'] }}</flux:heading>
+                                <flux:text>{{ $reason['body'] }}</flux:text>
+                            </div>
+                        @endforeach
+                    </div>
+                </div>
+            </section>
+
+            <section id="how" class="scroll-mt-20 border-t border-zinc-200 dark:border-zinc-700" data-test="how-it-works">
+                <div class="mx-auto flex max-w-6xl flex-col gap-10 px-6 py-20">
+                    <div class="flex max-w-2xl flex-col gap-3">
+                        <flux:heading size="xl" level="2">{{ __('How it works') }}</flux:heading>
+
+                    </div>
+
+                    {{-- role="list" because Tailwind's reset strips the list
+                         styling, and a list without it is not announced as one. --}}
+                    <ol role="list" class="grid gap-6 md:grid-cols-3">
+                        @foreach ($steps as $index => $step)
+                            <li class="flex flex-col gap-3 rounded-xl border border-zinc-200 p-6 dark:border-zinc-700" data-test="step">
+                                <span
+                                    class="flex size-9 items-center justify-center rounded-lg bg-accent-content text-sm font-semibold tabular-nums text-accent-foreground"
+                                    aria-hidden="true"
+                                >{{ $index + 1 }}</span>
+
+                                <flux:heading level="3">{{ $step['title'] }}</flux:heading>
+                                <flux:text>{{ $step['body'] }}</flux:text>
+                                {{-- <flux:text>{{ $step['body2'] }}</flux:text> --}}
+                            </li>
+                        @endforeach
+                    </ol>
+                </div>
+            </section>
+
+            <section class="border-t border-zinc-200 bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900" data-test="what-you-see">
+                <div class="mx-auto flex max-w-6xl flex-col gap-10 px-6 py-20">
+                    <div class="flex max-w-2xl flex-col gap-3">
+                        <flux:heading size="xl" level="2">{{ __('What you get back') }}</flux:heading>
+
+                        {{-- <flux:text class="text-base">
+                            {{ __('Everything known about the roads on your route') }}
+                        </flux:text> --}}
+                    </div>
+
+                    <div class="grid gap-x-10 gap-y-8 sm:grid-cols-2">
+                        @foreach ($shows as $item)
+                            <div class="flex gap-4">
+                                <span class="mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-lg bg-white text-zinc-700 ring-1 ring-zinc-200 dark:bg-zinc-800 dark:text-zinc-200 dark:ring-zinc-700" aria-hidden="true">
+                                    <flux:icon :name="$item['icon']" class="size-5" />
+                                </span>
+
+                                <div class="flex flex-col gap-1">
+                                    <flux:heading level="3">{{ $item['title'] }}</flux:heading>
+                                    <flux:text>{{ $item['body'] }}</flux:text>
+                                </div>
+                            </div>
+                        @endforeach
+                    </div>
+                </div>
+            </section>
+
+            <section class="border-t border-zinc-200 dark:border-zinc-700" data-test="cta">
+                <div class="mx-auto flex max-w-3xl flex-col items-center gap-6 px-6 py-20 text-center">
+                    <flux:heading size="xl" level="2">{{ __('Experiment with your own route') }}</flux:heading>
+
+                    <flux:text class="text-base">
+                        {{ __('Maybe your local loop?') }}
+                    </flux:text>
+
+                    <flux:button :href="route('routes.index')" variant="primary" icon="arrow-up-tray">
+                        {{ __('Upload a route') }}
+                    </flux:button>
+                </div>
+            </section>
+
+            <section id="contact" class="scroll-mt-20 border-t border-zinc-200 bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900" data-test="contact">
+                <div class="mx-auto flex max-w-3xl flex-col items-center gap-6 px-6 py-20 text-center">
+                    <div class="flex flex-col items-center gap-3">
+                        <flux:heading size="xl" level="2">{{ __('Get in touch') }}</flux:heading>
+
+                        <flux:text class="max-w-xl text-base">
+                            {{ __('This is a small project that can improve with community input. Ideas, bad roads, bug reports — all welcome.') }}
+                        </flux:text>
+                    </div>
+
+                    {{-- The address is copyable rather than a mailto: link, so
+                         clicking it never hands the visitor off to a webmail
+                         compose window. Both the address and the icon beside
+                         it run the same copy. --}}
+                    <div
+                        class="flex items-center gap-1.5"
+                        x-data="{
+                            copy() {
+                                navigator.clipboard.writeText(@js($contactEmail));
+
+                                $dispatch('toast-show', {
+                                    duration: 3000,
+                                    slots: { text: @js(__('Email address copied.')) },
+                                    dataset: { variant: 'success' },
+                                });
+                            },
+                        }"
+                    >
+                        <flux:icon.envelope variant="micro" class="text-zinc-400 dark:text-zinc-500" />
+
+                        <button
+                            type="button"
+                            x-on:click="copy()"
+                            class="cursor-pointer text-base font-semibold text-zinc-600 hover:text-zinc-950 dark:text-zinc-300 dark:hover:text-white"
+                            data-test="copy-email-address"
+                        >
+                            {{ $contactEmail }}
+                        </button>
+
+                        <flux:button
+                            variant="ghost"
+                            size="xs"
+                            icon="clipboard"
+                            icon:variant="micro"
+                            square
+                            inset="top bottom"
+                            :tooltip="__('Copy email address')"
+                            :aria-label="__('Copy email address')"
+                            data-test="copy-email"
+                            x-on:click="copy()"
+                        />
+                    </div>
+                </div>
+            </section>
+        </main>
+
+        <footer class="border-t border-zinc-200 dark:border-zinc-700">
+            <div class="mx-auto flex max-w-6xl flex-col items-center gap-4 px-6 py-8 sm:flex-row sm:justify-between">
+                <x-app-logo href="{{ route('home') }}" />
+
+                <p class="text-sm text-zinc-500 dark:text-zinc-400">
+                    {{ __('Built for riders who would rather know beforehand.') }}
+                </p>
+            </div>
+        </footer>
+
+        @persist('toast')
+            <flux:toast.group>
+                <flux:toast />
+            </flux:toast.group>
+        @endpersist
+
+        @fluxScripts
     </body>
 </html>
