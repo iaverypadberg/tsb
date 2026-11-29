@@ -379,7 +379,7 @@
                         href="#why"
                         class="mt-2 inline-flex items-center gap-1.5 text-sm text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white"
                     >
-                        {{ __('Why this exists') }}
+                        {{ __('Details below') }}
                         <flux:icon.chevron-down class="size-4" />
                     </a>
                 </div>
