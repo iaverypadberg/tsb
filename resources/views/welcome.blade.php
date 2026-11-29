@@ -27,7 +27,7 @@
         [
             'icon' => 'exclamation-triangle',
             'title' => __('The data exists, just not on your map'),
-            'body' => __('Traffic counts, speed limits and crash records are all public. None of them are in front of you while you are drawing a route, so the first time you learn a road is bad is usually from the shoulder of it.'),
+            'body' => __('Traffic counts, speed limits and crash records are all public, but none of them are easily accesible on your mapping software of choice. SteerClear lets you leverage this data for a safer ride.'),
         ]
     ];
 
@@ -54,7 +54,7 @@
      */
     $steps = [
         [
-            'title' => __('Plan it where you always do'),
+            'title' => __('Plan the route with your favorite software'),
             'body' => __('Build the route in RWGPS, Strava or anywhere else, then export it as a GPX file.'),
         ],
         [
@@ -282,6 +282,17 @@
                         <p class="max-w-xl text-base text-zinc-600 dark:text-zinc-400">
                             {{ __("Upload your route to see traffic, speed limits and crash history.") }}
                         </p>
+
+                        <div>
+                            <p class="max-w-xl text-base font-bold text-zinc-600 dark:text-zinc-400">
+                                {{ __("States we currently support mapping in:") }}
+                            </p>
+                            <ul class="list-inside list-disc space-y-1 text-neutral-500 dark:text-neutral-400">
+                                <li>{{ __("Vermont") }}</li>
+                            
+                            </ul>
+                        </div>
+
                     </div>
 
                     <div class="flex flex-wrap items-center justify-center gap-3">
