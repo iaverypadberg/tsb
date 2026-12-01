@@ -58,9 +58,45 @@ class RoadFlag extends Model
     public const STATUS_ACCEPTED = 'accepted';
 
     /**
-     * Read and set aside.
+     * Read and set aside. The end of the road for that flag: a rider who
+     * still believes the road is dangerous reports it afresh.
      */
     public const STATUS_REJECTED = 'rejected';
+
+    /**
+     * Read, believed worth having, but not as it stands.
+     *
+     * The maintainer has asked the rider for something: a stretch picked
+     * out more tightly, or a description that says what they actually met.
+     * This is the one decision that hands the flag back, and the rider
+     * answers it by sending a corrected flag.
+     */
+    public const STATUS_RESUBMIT_REQUESTED = 'resubmit_requested';
+
+    /**
+     * Every pile a flag can be in, which is also the order they are worth
+     * looking at in.
+     *
+     * @var list<string>
+     */
+    public const STATUSES = [
+        self::STATUS_PENDING,
+        self::STATUS_RESUBMIT_REQUESTED,
+        self::STATUS_ACCEPTED,
+        self::STATUS_REJECTED,
+    ];
+
+    /**
+     * What each pile is called where anyone can read it.
+     *
+     * @var array<string, string>
+     */
+    public const STATUS_LABELS = [
+        self::STATUS_PENDING => 'Waiting',
+        self::STATUS_RESUBMIT_REQUESTED => 'Resubmit requested',
+        self::STATUS_ACCEPTED => 'Accepted',
+        self::STATUS_REJECTED => 'Rejected',
+    ];
 
     /**
      * The things riders most often need to say about a road.
@@ -171,6 +207,38 @@ class RoadFlag extends Model
     public function isAccepted(): bool
     {
         return $this->status === self::STATUS_ACCEPTED;
+    }
+
+    public function isRejected(): bool
+    {
+        return $this->status === self::STATUS_REJECTED;
+    }
+
+    public function isResubmitRequested(): bool
+    {
+        return $this->status === self::STATUS_RESUBMIT_REQUESTED;
+    }
+
+    /**
+     * Which pile the flag is in, in words.
+     */
+    public function statusLabel(): string
+    {
+        return self::STATUS_LABELS[$this->status] ?? ucfirst($this->status);
+    }
+
+    /**
+     * The colour that pile is shown in: settled one way or the other, or
+     * still owed something by somebody.
+     */
+    public function statusColor(): string
+    {
+        return match ($this->status) {
+            self::STATUS_ACCEPTED => 'green',
+            self::STATUS_REJECTED => 'red',
+            self::STATUS_RESUBMIT_REQUESTED => 'amber',
+            default => 'zinc',
+        };
     }
 
     /**

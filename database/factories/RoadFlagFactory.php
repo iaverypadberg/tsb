@@ -42,6 +42,17 @@ class RoadFlagFactory extends Factory
         return $this->reviewed(RoadFlag::STATUS_REJECTED);
     }
 
+    /**
+     * A flag a maintainer has handed back to be sent again.
+     */
+    public function resubmitRequested(): static
+    {
+        return $this->reviewed(RoadFlag::STATUS_RESUBMIT_REQUESTED)
+            ->state(fn (array $attributes): array => [
+                'review_note' => 'Which stretch do you mean?',
+            ]);
+    }
+
     public function severity(int $severity): static
     {
         return $this->state(fn (array $attributes): array => [

@@ -1,10 +1,12 @@
 <?php
 
+use App\Actions\RoadFlags\FlagAsSelection;
 use App\Actions\RoadFlags\FlagGeometry;
 use App\Actions\RoadFlags\RoadSegmentsInView;
 use App\Actions\RoadFlags\RoadSelection;
 use App\Actions\RoadFlags\SelectRoad;
 use App\Actions\RoadFlags\StoreRoadFlag;
+use App\Actions\RoadFlags\UpdateRoadFlag;
 use App\Models\RoadFlag;
 use App\Models\SegmentReport;
 use Flux\Flux;
@@ -58,6 +60,12 @@ new #[Title('Flag a road')] class extends Component {
      * @var array{label: string, length_m: int}|null
      */
     public ?array $selectionSummary = null;
+
+    /**
+     * The flag this one answers, if the rider got here by being asked for a
+     * corrected version of an earlier one.
+     */
+    public ?int $revisingFlagId = null;
 
     /**
      * Everything the rider says is wrong with the road.
@@ -162,7 +170,7 @@ new #[Title('Flag a road')] class extends Component {
      */
     public function clearSelection(): void
     {
-        $this->reset('selectedSegmentIds', 'trimStart', 'trimEnd', 'selectionSummary');
+        $this->reset('selectedSegmentIds', 'trimStart', 'trimEnd', 'selectionSummary', 'revisingFlagId');
 
         $this->dispatch('flag-selection', selection: null, trim: null, fit: false);
     }
@@ -170,7 +178,7 @@ new #[Title('Flag a road')] class extends Component {
     /**
      * Submit what is picked as a flag for review.
      */
-    public function submit(StoreRoadFlag $storeRoadFlag): void
+    public function submit(StoreRoadFlag $storeRoadFlag, UpdateRoadFlag $updateRoadFlag): void
     {
         $this->validate();
 
@@ -194,20 +202,34 @@ new #[Title('Flag a road')] class extends Component {
 
         RateLimiter::increment($key);
 
-        $storeRoadFlag->handle(
-            Auth::user(),
-            $selection,
-            array_values($this->reasons),
-            $this->severity,
-            $this->notes,
-        );
+        $correcting = $this->flagBeingCorrected();
+
+        if ($correcting !== null) {
+            $updateRoadFlag->handle(
+                $correcting,
+                $selection,
+                array_values($this->reasons),
+                $this->severity,
+                $this->notes,
+            );
+        } else {
+            $storeRoadFlag->handle(
+                Auth::user(),
+                $selection,
+                array_values($this->reasons),
+                $this->severity,
+                $this->notes,
+            );
+        }
 
         $this->reset('reasons', 'notes', 'severity');
         $this->clearSelection();
 
         unset($this->flags);
 
-        Flux::toast(variant: 'success', text: __('Thanks — a maintainer will take a look at that road.'));
+        Flux::toast(variant: 'success', text: $correcting !== null
+            ? __('Thanks — your flag has gone back for another look.')
+            : __('Thanks — a maintainer will take a look at that road.'));
     }
 
     /**
@@ -218,6 +240,46 @@ new #[Title('Flag a road')] class extends Component {
         $this->authorize('view', $flag);
 
         $this->dispatch('flag-selection', selection: $flagGeometry->handle($flag), trim: null, fit: true);
+    }
+
+    /**
+     * Read a rejected flag back into the form so the rider can report the
+     * road again with whatever the maintainer asked for put right.
+     *
+     * The rejected flag is left exactly as it is: submitting sends a fresh
+     * one, so what was decided before, and the comment explaining it, stay
+     * on the record.
+     */
+    public function revise(RoadFlag $flag, FlagAsSelection $flagAsSelection): void
+    {
+        $this->authorize('revise', $flag);
+
+        $selection = $flagAsSelection->handle($flag);
+
+        if ($selection === null) {
+            Flux::toast(variant: 'warning', text: __('That road is no longer on the map. Pick it out again above.'));
+
+            return;
+        }
+
+        $this->reasons = array_values($flag->reasons ?? []);
+        $this->severity = $flag->severity;
+        $this->notes = $flag->notes;
+
+        $this->selectedSegmentIds = $selection['road_segment_ids'];
+        $this->trimStart = $selection['trim_start'];
+        $this->trimEnd = $selection['trim_end'];
+        $this->revisingFlagId = $flag->id;
+
+        $this->resetValidation();
+        $this->applySelection($this->currentSelection());
+
+        // The form sits above the list the button was clicked in, so the
+        // rider is looking at the wrong part of the page by the time it is
+        // filled in.
+        $this->dispatch('flag-form-focus');
+
+        Flux::toast(text: __('Make suggested changes and resubmit.'));
     }
 
     /**
@@ -306,6 +368,25 @@ new #[Title('Flag a road')] class extends Component {
     }
 
     /**
+     * The flag this submission corrects, if it corrects one.
+     *
+     * The id has been through the browser since it was set, so it is worth
+     * no more than any other input: if it names a flag that is not the
+     * rider's own, or one nobody asked them to correct, what they sent is
+     * taken as a new flag instead.
+     */
+    private function flagBeingCorrected(): ?RoadFlag
+    {
+        if ($this->revisingFlagId === null) {
+            return null;
+        }
+
+        $flag = RoadFlag::query()->find($this->revisingFlagId);
+
+        return $flag !== null && Auth::user()->can('revise', $flag) ? $flag : null;
+    }
+
+    /**
      * What is picked right now, rebuilt from the ways and the two ends held
      * in the component rather than carried around as geometry.
      */
@@ -365,7 +446,7 @@ new #[Title('Flag a road')] class extends Component {
     <div>
         <flux:heading size="xl">{{ __('Flag a dangerous road') }}</flux:heading>
         <flux:text class="mt-1">
-            {{ __('Pick a road you know is bad to ride and say why. A maintainer reads every one before it changes anybody\'s route.') }}
+            {{ __('Select a road or road segment you think others should be aware of. A maintainer reads every one before it changes anybody\'s route.') }}
         </flux:text>
     </div>
 
@@ -373,13 +454,14 @@ new #[Title('Flag a road')] class extends Component {
         @if ($this->hasSelection)
             {{ __('Drag either end of the road in to pick out part of it, or click another road.') }}
         @else
-            {{ __('Click a road to select all of it.') }}
+            {{ __('Zoom in to select a road. Click a road to select all of it.') }}
         @endif
     </flux:text>
 
     <div
         wire:ignore
         x-data="segmentFlagger(@js($this->mapCentre), @js(\App\Actions\RoadFlags\RoadSegmentsInView::MIN_ZOOM))"
+        x-on:flag-form-focus.window="$el.scrollIntoView({ behavior: 'smooth', block: 'start' })"
         class="h-[22rem] w-full overflow-hidden rounded-xl border border-neutral-200 sm:h-[34rem] dark:border-neutral-700"
         data-test="flag-map"
     ></div>
@@ -432,7 +514,7 @@ new #[Title('Flag a road')] class extends Component {
                         @endforeach
 
                         @if ($reasons === [])
-                            <flux:text class="px-1 text-sm">{{ __('Nothing chosen yet') }}</flux:text>
+                            <flux:text class="px-1 text-sm" data-test="no-reasons">{{ __('') }}</flux:text>
                         @endif
 
                         <flux:dropdown position="bottom start">
@@ -465,9 +547,9 @@ new #[Title('Flag a road')] class extends Component {
 
             <flux:textarea
                 wire:model="notes"
-                :label="__('Tell the maintainer what happens there')"
-                :description="__('What a rider runs into, and where on the road. This is what the flag is judged on.')"
-                :placeholder="__('The bridge over the river has no shoulder and the parapet forces you into the lane, with trucks coming the other way.')"
+                :label="__('Provide a brief written explanation. This is the main piece the admin will review.')"
+                {{-- :description="__('What a rider runs into, and where on the road. This is what the flag is judged on.')" --}}
+                :placeholder="__('The bridge over the river has no shoulder with 50mph truck traffic.')"
                 rows="4"
                 data-test="flag-notes"
             />
@@ -499,15 +581,8 @@ new #[Title('Flag a road')] class extends Component {
                     >
                         <div class="min-w-0 flex-1">
                             <div class="flex flex-wrap items-center gap-2">
-                                <flux:badge
-                                    size="sm"
-                                    :variant="match ($flag->status) {
-                                        \App\Models\RoadFlag::STATUS_ACCEPTED => 'success',
-                                        \App\Models\RoadFlag::STATUS_REJECTED => 'danger',
-                                        default => 'warning',
-                                    }"
-                                >
-                                    {{ __(ucfirst($flag->status)) }}
+                                <flux:badge size="sm" :color="$flag->statusColor()">
+                                    {{ __($flag->statusLabel()) }}
                                 </flux:badge>
 
                                 <flux:heading size="sm">{{ $flag->reasonList() }}</flux:heading>
@@ -522,9 +597,11 @@ new #[Title('Flag a road')] class extends Component {
 
                             @if (filled($flag->review_note))
                                 <flux:text class="mt-2 text-sm italic" data-test="review-note">
-                                    {{ __('Maintainer: :note', ['note' => $flag->review_note]) }}
+                                    <strong class="font-semibold">{{ __('Maintainer comment:') }}</strong>
+                                    {{ $flag->review_note }}
                                 </flux:text>
                             @endif
+
                         </div>
 
                         <div class="flex items-center gap-2">
@@ -537,6 +614,18 @@ new #[Title('Flag a road')] class extends Component {
                             >
                                 {{ __('Show on map') }}
                             </flux:button>
+
+                            @if ($flag->isResubmitRequested())
+                                <flux:button
+                                    size="sm"
+                                    variant="primary"
+                                    icon="arrow-path"
+                                    wire:click="revise({{ $flag->id }})"
+                                    :data-test="'revise-flag-'.$flag->id"
+                                >
+                                    {{ __('Edit and send again') }}
+                                </flux:button>
+                            @endif
 
                             @if ($flag->isPending())
                                 <flux:button

@@ -99,6 +99,72 @@
      * The address the contact section offers for feedback.
      */
     $contactEmail = 'iaverypadberg@gmail.com';
+
+    /**
+     * The roadmap, earliest at the top.
+     *
+     * This list is the whole timeline: add, reorder or reword an entry and the
+     * markup below redraws itself. Each one takes a status, a title and a line
+     * about it, where `status` is one of:
+     *
+     *   'done'    — built, and in the app now
+     *   'current' — being worked on
+     *   'next'    — planned, not started
+     *
+     * `when` is free text — 'Shipped', 'Spring', 'Someday' — and may be left
+     * out entirely, in which case no badge is drawn.
+     *
+     * @var list<array{status: string, when: string|null, title: string, body: string}>
+     */
+    
+    $roadmap = [
+        [
+            'status' => 'done',
+            // 'when' => __('Shipped'),
+            'title' => __('Viewing of traffic data along a route'),
+            'body' => __('See an in depth breakdown of traffic, crashes & speed limits along your proposed route. Share the breakdown with friends to get your point across.'),
+        ],
+        [
+            'status' => 'done',
+            // 'when' => __('Shipped'),
+            'title' => __('Flagging of dangerous roads'),
+            'body' => __('There is no replacement for local knowledge when it comes to dangerous roads. If you ride around the area and know about a dangerous road, please flag it so that new cyclists or folks coming from out of town know to avoid it.'),
+        ],
+        [
+            'status' => 'current',
+            'when' => __('In progress'),
+            'title' => __('Danger scoring'),
+            'body' => __("While traffic, crash and speed limit data are all useful data points when figuring out which roads to ride on, it can be a lot of information to look at. When this feature is implemented it will use all of these information sources and a customizable rider risk profile to flag roads for you."),
+        ],
+        [
+            'status' => 'next',
+            'when' => null,
+            'title' => __('Add states'),
+            'body' => __('Vermont is currently the only state with uploaded traffic data. Expanding this to other states in the US is a primary goal.'),
+        ],
+    ];
+
+    /**
+     * How each status is drawn: the dot on the line, and the badge beside the
+     * title. Colour is never the only signal — the badge says it in words and
+     * a planned step is hollow where a finished one is filled.
+     *
+     * @var array<string, array{dot: string, badge: string}>
+     */
+    $statusStyles = [
+        'done' => [
+            'dot' => 'bg-emerald-500 text-white',
+            'badge' => 'emerald',
+        ],
+        'current' => [
+            'dot' => 'bg-blue-500 text-white ring-4 ring-blue-500/20',
+            'badge' => 'blue',
+        ],
+        'next' => [
+            'dot' => 'border-2 border-neutral-300 bg-white dark:border-neutral-600 dark:bg-zinc-800',
+            'badge' => 'zinc',
+        ],
+    ];
 @endphp
 
 <!DOCTYPE html>
@@ -223,7 +289,7 @@
                 <flux:spacer />
 
                 @auth
-                    <flux:button :href="route('dashboard')" variant="primary" size="sm">
+                    <flux:button :href="route('routes.index')" variant="primary" size="sm">
                         {{ __('Open the app') }}
                     </flux:button>
                 @else
@@ -285,7 +351,7 @@
 
                         <div>
                             <p class="max-w-xl text-base font-bold text-zinc-600 dark:text-zinc-400">
-                                {{ __("States we currently support mapping in:") }}
+                                {{ __("States where mapping is supported:") }}
                             </p>
                             <ul class="list-inside list-disc space-y-1 text-neutral-500 dark:text-neutral-400">
                                 <li>{{ __("Vermont") }}</li>
@@ -490,6 +556,49 @@
                 </div>
             </section>
 
+            <section class="border-t border-zinc-200 dark:border-zinc-700" data-test="cta">
+                <div class="mx-auto flex max-w-3xl flex-col items-center gap-6 px-6 py-20 ">
+            <div class="flex flex-col gap-1">
+            <flux:heading class="text-center pb-10" size="xl" level="2">{{ __('Where this project is going') }}</flux:heading>
+
+                {{-- role="list" because Tailwind's reset strips the list styling,
+                    and a list without it is not announced as one by VoiceOver. --}}
+                <ol
+                    role="list"
+                    class="relative flex flex-col gap-8 border-s border-neutral-200 ps-8 dark:border-neutral-700"
+                >
+                    @foreach ($roadmap as $step)
+                        @php $style = $statusStyles[$step['status']] ?? $statusStyles['next']; @endphp
+
+                        <li class="relative" data-test="roadmap-step">
+                            {{-- Sits on the line rather than beside it, so the eye
+                                reads one thread rather than two columns. --}}
+                            <span
+                                class="absolute -start-8 top-1 flex size-5 -translate-x-1/2 items-center justify-center rounded-full {{ $style['dot'] }}"
+                                aria-hidden="true"
+                            >
+                                @if ($step['status'] === 'done')
+                                    <flux:icon.check class="size-3" />
+                                @endif
+                            </span>
+
+                            <div class="flex flex-col gap-1">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <flux:heading level="3">{{ $step['title'] }}</flux:heading>
+
+                                    @if (filled($step['when'] ?? null))
+                                        <flux:badge :color="$style['badge']" size="sm">{{ $step['when'] }}</flux:badge>
+                                    @endif
+                                </div>
+
+                                <flux:text class="max-w-2xl">{{ $step['body'] }}</flux:text>
+                            </div>
+                        </li>
+                    @endforeach
+                </ol>
+                </div>
+            </section>
+
             <section id="contact" class="scroll-mt-20 border-t border-zinc-200 bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900" data-test="contact">
                 <div class="mx-auto flex max-w-3xl flex-col items-center gap-6 px-6 py-20 text-center">
                     <div class="flex flex-col items-center gap-3">
@@ -557,7 +666,7 @@
         </footer>
 
         @persist('toast')
-            <flux:toast.group>
+            <flux:toast.group position="top center" class="pt-20">
                 <flux:toast />
             </flux:toast.group>
         @endpersist

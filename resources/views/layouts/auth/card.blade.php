@@ -23,7 +23,7 @@
         </div>
 
         @persist('toast')
-            <flux:toast.group>
+            <flux:toast.group position="top center" class="pt-6">
                 <flux:toast />
             </flux:toast.group>
         @endpersist

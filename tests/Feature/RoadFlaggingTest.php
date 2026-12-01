@@ -356,3 +356,227 @@ it('shows a rider only their own flags', function () {
         ->assertSee('My own report about the bridge.')
         ->assertDontSee('Somebody else about another road.');
 });
+
+it('corrects the flag a maintainer sent back, in place', function () {
+    $first = wayBetween(44.26, 44.27, ['ref' => 'VT 12']);
+    wayBetween(44.27, 44.28, ['ref' => 'VT 12']);
+
+    Livewire::test('pages::flags.index')
+        ->call('selectRoad', $first->id)
+        ->set('reasons', ['No shoulder'])
+        ->set('severity', 3)
+        ->set('notes', 'Trucks come over the rise with nowhere to go.')
+        ->call('submit')
+        ->assertHasNoErrors();
+
+    $flag = RoadFlag::sole();
+    $flag->update([
+        'status' => RoadFlag::STATUS_RESUBMIT_REQUESTED,
+        'reviewed_at' => now(),
+        'review_note' => 'Which stretch do you mean?',
+    ]);
+
+    Livewire::test('pages::flags.index')
+        ->call('revise', $flag->id)
+        ->assertSet('reasons', ['No shoulder'])
+        ->assertSet('severity', 3)
+        ->assertSet('notes', 'Trucks come over the rise with nowhere to go.')
+        ->set('reasons', ['No shoulder', 'Fast traffic'])
+        ->set('severity', 4)
+        ->set('notes', 'The mile north of the village has no shoulder at all.')
+        ->call('submit')
+        ->assertHasNoErrors();
+
+    expect(RoadFlag::count())->toBe(1);
+
+    $corrected = RoadFlag::sole();
+
+    expect($corrected->id)->toBe($flag->id)
+        ->and($corrected->status)->toBe(RoadFlag::STATUS_PENDING)
+        ->and($corrected->reasons)->toBe(['No shoulder', 'Fast traffic'])
+        ->and($corrected->severity)->toBe(4)
+        ->and($corrected->notes)->toBe('The mile north of the village has no shoulder at all.')
+        ->and($corrected->review_note)->toBeNull()
+        ->and($corrected->reviewed_at)->toBeNull()
+        ->and($corrected->reviewed_by_id)->toBeNull();
+});
+
+it('brings back only the stretch a trimmed flag covered', function () {
+    $segment = wayBetween(44.26, 44.27);
+
+    Livewire::test('pages::flags.index')
+        ->call('selectRoad', $segment->id)
+        ->call('setTrim', 0.2, 0.8)
+        ->set('reasons', ['Narrow bridge'])
+        ->set('notes', 'The bridge parapet pushes you into the lane here.')
+        ->call('submit')
+        ->assertHasNoErrors();
+
+    $handedBack = RoadFlag::sole();
+    $handedBack->update(['status' => RoadFlag::STATUS_RESUBMIT_REQUESTED]);
+
+    Livewire::test('pages::flags.index')
+        ->call('revise', $handedBack->id)
+        ->call('submit')
+        ->assertHasNoErrors();
+
+    $part = RoadFlag::sole()->segments()->sole();
+
+    expect($part->isPartial())->toBeTrue()
+        ->and($part->start_fraction)->toBeGreaterThan(0.15)
+        ->and($part->start_fraction)->toBeLessThan(0.25)
+        ->and($part->end_fraction)->toBeGreaterThan(0.75)
+        ->and($part->end_fraction)->toBeLessThan(0.85);
+});
+
+it('brings the form back into view when a flag is loaded into it', function () {
+    $segment = wayBetween(44.26, 44.27);
+
+    Livewire::test('pages::flags.index')
+        ->call('selectRoad', $segment->id)
+        ->set('reasons', ['Poor surface'])
+        ->set('notes', 'Frost heaves across both lanes for most of a mile.')
+        ->call('submit');
+
+    $handedBack = RoadFlag::sole();
+    $handedBack->update(['status' => RoadFlag::STATUS_RESUBMIT_REQUESTED]);
+
+    Livewire::test('pages::flags.index')
+        ->call('revise', $handedBack->id)
+        ->assertDispatched('flag-form-focus');
+});
+
+it('will not send a flag again while it is still waiting to be read', function () {
+    $flag = RoadFlag::factory()->for($this->user)->create();
+
+    Livewire::test('pages::flags.index')
+        ->call('revise', $flag->id)
+        ->assertForbidden();
+});
+
+it('will not send an accepted flag again', function () {
+    $flag = RoadFlag::factory()->for($this->user)->accepted()->create();
+
+    Livewire::test('pages::flags.index')
+        ->call('revise', $flag->id)
+        ->assertForbidden();
+});
+
+it('will not send somebody else\'s flag again', function () {
+    $flag = RoadFlag::factory()->resubmitRequested()->create();
+
+    Livewire::test('pages::flags.index')
+        ->call('revise', $flag->id)
+        ->assertForbidden();
+});
+
+it('says so rather than loading a flag whose roads have gone', function () {
+    $flag = RoadFlag::factory()->for($this->user)->resubmitRequested()->create();
+
+    Livewire::test('pages::flags.index')
+        ->call('revise', $flag->id)
+        ->assertHasNoErrors()
+        ->assertSet('selectedSegmentIds', [])
+        ->assertSet('notes', '');
+});
+
+it('offers a second go only on a flag a maintainer asked to see again', function () {
+    $handedBack = RoadFlag::factory()->for($this->user)->resubmitRequested()->create();
+    $pending = RoadFlag::factory()->for($this->user)->create();
+    $rejected = RoadFlag::factory()->for($this->user)->rejected()->create();
+
+    $this->get(route('flags.index'))
+        ->assertOk()
+        ->assertSee('revise-flag-'.$handedBack->id)
+        ->assertDontSee('revise-flag-'.$pending->id)
+        ->assertDontSee('revise-flag-'.$rejected->id);
+});
+
+it('will not send a rejected flag again, because rejecting is final', function () {
+    $flag = RoadFlag::factory()->for($this->user)->rejected()->create();
+
+    Livewire::test('pages::flags.index')
+        ->call('revise', $flag->id)
+        ->assertForbidden();
+});
+
+it('redraws what the flag covers when the rider picks a different road', function () {
+    $first = wayBetween(44.26, 44.27, ['name' => 'Elm Street']);
+    $second = wayBetween(44.30, 44.31, ['name' => 'Hollow Road']);
+
+    Livewire::test('pages::flags.index')
+        ->call('selectRoad', $first->id)
+        ->set('reasons', ['Poor surface'])
+        ->set('notes', 'Frost heaves across both lanes for most of a mile.')
+        ->call('submit');
+
+    $flag = RoadFlag::sole();
+    $flag->update(['status' => RoadFlag::STATUS_RESUBMIT_REQUESTED]);
+
+    Livewire::test('pages::flags.index')
+        ->call('revise', $flag->id)
+        ->assertSet('revisingFlagId', $flag->id)
+        ->call('selectRoad', $second->id)
+        ->call('submit')
+        ->assertHasNoErrors()
+        ->assertSet('revisingFlagId', null);
+
+    expect(RoadFlag::count())->toBe(1)
+        ->and($flag->refresh()->roadSegments->pluck('id')->all())->toBe([$second->id])
+        ->and($flag->segments()->count())->toBe(1)
+        ->and($flag->length_m)->toBeGreaterThan(500);
+});
+
+it('takes the button away once the flag is back in the queue', function () {
+    $segment = wayBetween(44.26, 44.27);
+
+    Livewire::test('pages::flags.index')
+        ->call('selectRoad', $segment->id)
+        ->set('reasons', ['Poor surface'])
+        ->set('notes', 'Frost heaves across both lanes for most of a mile.')
+        ->call('submit');
+
+    $flag = RoadFlag::sole();
+    $flag->update(['status' => RoadFlag::STATUS_RESUBMIT_REQUESTED]);
+
+    Livewire::test('pages::flags.index')
+        ->call('revise', $flag->id)
+        ->call('submit')
+        ->assertHasNoErrors();
+
+    $this->get(route('flags.index'))
+        ->assertOk()
+        ->assertDontSee('revise-flag-'.$flag->id);
+
+    Livewire::test('pages::flags.index')
+        ->call('revise', $flag->id)
+        ->assertForbidden();
+});
+
+it('takes a flag as new when the id sent back is not the rider\'s to correct', function () {
+    $segment = wayBetween(44.26, 44.27);
+    $someoneElses = RoadFlag::factory()->resubmitRequested()->create();
+
+    Livewire::test('pages::flags.index')
+        ->call('selectRoad', $segment->id)
+        ->set('reasons', ['Fast traffic'])
+        ->set('notes', 'Cars come through the village far faster than posted.')
+        ->set('revisingFlagId', $someoneElses->id)
+        ->call('submit')
+        ->assertHasNoErrors();
+
+    expect($someoneElses->refresh()->status)->toBe(RoadFlag::STATUS_RESUBMIT_REQUESTED)
+        ->and($someoneElses->notes)->not->toBe('Cars come through the village far faster than posted.')
+        ->and(RoadFlag::query()->where('user_id', $this->user->id)->count())->toBe(1);
+});
+
+it('drops the flag being corrected when the rider clears the selection', function () {
+    $handedBack = RoadFlag::factory()->for($this->user)->resubmitRequested()->create();
+    $segment = wayBetween(44.26, 44.27);
+
+    Livewire::test('pages::flags.index')
+        ->call('selectRoad', $segment->id)
+        ->set('revisingFlagId', $handedBack->id)
+        ->call('clearSelection')
+        ->assertSet('revisingFlagId', null);
+});

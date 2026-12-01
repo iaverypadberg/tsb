@@ -15,6 +15,11 @@ use Illuminate\Support\Facades\DB;
  * scoring already understands, and rescores those roads straight away.
  * Rejecting it takes any such reports back out again, so a decision can be
  * changed without leaving a road scored on something nobody believes.
+ *
+ * Asking for a resubmit does the same as rejecting to the scores — nothing
+ * unread counts — but says something different to the rider: the road is
+ * worth hearing about, and this flag is being handed back to be put right
+ * rather than set aside.
  */
 class ReviewRoadFlag
 {
@@ -49,6 +54,23 @@ class ReviewRoadFlag
             $flag->reports()->delete();
 
             $this->finish($flag, $admin, RoadFlag::STATUS_REJECTED, $note);
+        });
+
+        return $flag->refresh();
+    }
+
+    /**
+     * Hand a flag back to the rider to send again.
+     *
+     * The note is what they will work from, so this is the one decision
+     * worth never leaving blank.
+     */
+    public function requestResubmit(RoadFlag $flag, User $admin, ?string $note = null): RoadFlag
+    {
+        DB::transaction(function () use ($flag, $admin, $note): void {
+            $flag->reports()->delete();
+
+            $this->finish($flag, $admin, RoadFlag::STATUS_RESUBMIT_REQUESTED, $note);
         });
 
         return $flag->refresh();

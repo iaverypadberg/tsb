@@ -180,3 +180,105 @@ it('leaves flags alone that the maintainer has not looked at', function () {
     expect(SegmentReport::count())->toBe(0)
         ->and($segment->refresh()->danger_score)->toBe(20);
 });
+
+it('hands a flag back to the rider to resubmit, scoring nothing in the meantime', function () {
+    $segment = roadSegmentAt(44.26, 44.27, dangerScore: 20);
+    $flag = flagWholeRoad($segment, $this->rider, severity: 4);
+
+    Livewire::actingAs($this->admin)
+        ->test('pages::admin.road-flags')
+        ->set('reviewNotes.'.$flag->id, 'Which mile of it do you mean?')
+        ->call('requestResubmit', $flag->id);
+
+    expect($flag->refresh()->status)->toBe(RoadFlag::STATUS_RESUBMIT_REQUESTED)
+        ->and($flag->review_note)->toBe('Which mile of it do you mean?')
+        ->and($flag->reviewed_by_id)->toBe($this->admin->id)
+        ->and($flag->reviewed_at)->not->toBeNull()
+        ->and(SegmentReport::count())->toBe(0)
+        ->and($segment->refresh()->danger_score)->toBe(20);
+});
+
+it('takes back the score of an accepted flag that is handed back', function () {
+    $segment = roadSegmentAt(44.26, 44.27, dangerScore: 20);
+    $flag = flagWholeRoad($segment, $this->rider, severity: 4);
+
+    $component = Livewire::actingAs($this->admin)->test('pages::admin.road-flags');
+
+    $component->call('accept', $flag->id);
+    expect($segment->refresh()->danger_score)->toBe(40);
+
+    $component
+        ->set('reviewNotes.'.$flag->id, 'On second thought, narrow this down.')
+        ->call('requestResubmit', $flag->id);
+
+    expect($segment->refresh()->danger_score)->toBe(20)
+        ->and(SegmentReport::count())->toBe(0);
+});
+
+it('will not hand a flag back without saying what it needs', function () {
+    $segment = roadSegmentAt(44.26, 44.27);
+    $flag = flagWholeRoad($segment, $this->rider);
+
+    Livewire::actingAs($this->admin)
+        ->test('pages::admin.road-flags')
+        ->call('requestResubmit', $flag->id);
+
+    expect($flag->refresh()->status)->toBe(RoadFlag::STATUS_PENDING);
+});
+
+it('tells the rider the flag is waiting on them, and what for', function () {
+    $segment = roadSegmentAt(44.26, 44.27);
+    $flag = flagWholeRoad($segment, $this->rider);
+
+    Livewire::actingAs($this->admin)
+        ->test('pages::admin.road-flags')
+        ->set('reviewNotes.'.$flag->id, 'Pick out the bend, not the whole road.')
+        ->call('requestResubmit', $flag->id);
+
+    $this->actingAs($this->rider)
+        ->get(route('flags.index'))
+        ->assertOk()
+        ->assertSee('Resubmit requested')
+        ->assertSee('Pick out the bend, not the whole road.')
+        ->assertSee('revise-flag-'.$flag->id);
+});
+
+it('lets a maintainer look at the flags handed back', function () {
+    $segment = roadSegmentAt(44.26, 44.27);
+    $flag = flagWholeRoad($segment, $this->rider);
+
+    Livewire::actingAs($this->admin)
+        ->test('pages::admin.road-flags')
+        ->set('reviewNotes.'.$flag->id, 'Narrow it down please.')
+        ->call('requestResubmit', $flag->id)
+        ->set('status', RoadFlag::STATUS_RESUBMIT_REQUESTED)
+        ->assertSee('Resubmit requested')
+        ->assertDontSee('No flags match that filter.');
+});
+
+it('puts a corrected flag back in the queue for a second look', function () {
+    $segment = roadSegmentAt(44.26, 44.27);
+    $flag = flagWholeRoad($segment, $this->rider);
+
+    Livewire::actingAs($this->admin)
+        ->test('pages::admin.road-flags')
+        ->set('reviewNotes.'.$flag->id, 'Narrow it down to the bend.')
+        ->call('requestResubmit', $flag->id);
+
+    Livewire::actingAs($this->rider)
+        ->test('pages::flags.index')
+        ->call('revise', $flag->id)
+        ->set('notes', 'The bend by the quarry is the part with no sightline.')
+        ->call('submit')
+        ->assertHasNoErrors();
+
+    expect(RoadFlag::count())->toBe(1)
+        ->and($flag->refresh()->status)->toBe(RoadFlag::STATUS_PENDING)
+        ->and($flag->notes)->toBe('The bend by the quarry is the part with no sightline.')
+        ->and($flag->review_note)->toBeNull();
+
+    Livewire::actingAs($this->admin)
+        ->test('pages::admin.road-flags')
+        ->assertSee('The bend by the quarry is the part with no sightline.')
+        ->assertDontSee('No flags match that filter.');
+});

@@ -58,6 +58,27 @@ new #[Title('Road flags')] class extends Component {
     }
 
     /**
+     * Hand a flag back to the rider to send again, with a note saying what
+     * it needs. Nothing it says reaches a score in the meantime.
+     */
+    public function requestResubmit(RoadFlag $flag, ReviewRoadFlag $review): void
+    {
+        $this->authorize('review', RoadFlag::class);
+
+        $note = $this->noteFor($flag);
+
+        if ($note === null) {
+            Flux::toast(variant: 'warning', text: __('Say what the flag needs before handing it back — the note is all the rider gets.'));
+
+            return;
+        }
+
+        $review->requestResubmit($flag, Auth::user(), $note);
+
+        $this->finish($flag, __('Sent back to the user to resubmit.'));
+    }
+
+    /**
      * Draw one flag on the map at the top of the queue.
      */
     public function showFlag(RoadFlag $flag, FlagGeometry $flagGeometry): void
@@ -84,7 +105,7 @@ new #[Title('Road flags')] class extends Component {
             ->with(['user', 'reviewedBy'])
             ->withCount('segments')
             ->when(
-                in_array($this->status, [RoadFlag::STATUS_PENDING, RoadFlag::STATUS_ACCEPTED, RoadFlag::STATUS_REJECTED], true),
+                in_array($this->status, RoadFlag::STATUSES, true),
                 fn ($query) => $query->where('status', $this->status),
             )
             ->orderBy('status')
@@ -162,9 +183,10 @@ new #[Title('Road flags')] class extends Component {
         </div>
 
         <flux:select wire:model.live="status" class="max-w-xs" :label="__('Showing')">
-            <flux:select.option value="pending">{{ __('Waiting') }}</flux:select.option>
-            <flux:select.option value="accepted">{{ __('Accepted') }}</flux:select.option>
-            <flux:select.option value="rejected">{{ __('Rejected') }}</flux:select.option>
+            @foreach (\App\Models\RoadFlag::STATUS_LABELS as $statusOption => $statusLabel)
+                <flux:select.option :value="$statusOption">{{ __($statusLabel) }}</flux:select.option>
+            @endforeach
+
             <flux:select.option value="all">{{ __('All') }}</flux:select.option>
         </flux:select>
     </div>
@@ -192,15 +214,8 @@ new #[Title('Road flags')] class extends Component {
                     <div class="flex flex-wrap items-start justify-between gap-3">
                         <div class="min-w-0 flex-1">
                             <div class="flex flex-wrap items-center gap-2">
-                                <flux:badge
-                                    size="sm"
-                                    :variant="match ($flag->status) {
-                                        \App\Models\RoadFlag::STATUS_ACCEPTED => 'success',
-                                        \App\Models\RoadFlag::STATUS_REJECTED => 'danger',
-                                        default => 'warning',
-                                    }"
-                                >
-                                    {{ __(ucfirst($flag->status)) }}
+                                <flux:badge size="sm" :color="$flag->statusColor()">
+                                    {{ __($flag->statusLabel()) }}
                                 </flux:badge>
 
                                 <flux:heading size="sm">{{ $flag->reasonList() }}</flux:heading>
@@ -247,34 +262,48 @@ new #[Title('Road flags')] class extends Component {
                         <flux:text class="mt-2 text-sm italic">{{ $flag->review_note }}</flux:text>
                     @endif
 
-                    <div class="mt-4 flex flex-wrap items-end gap-3">
-                        <flux:input
+
+                    <div class="mt-4 grid gap-4">
+                        <flux:textarea
                             wire:model="reviewNotes.{{ $flag->id }}"
-                            :label="__('Note back to the rider')"
-                            :placeholder="__('Optional')"
-                            class="max-w-sm"
+                            :label="__('Note to the user')"
+                            :placeholder="__('Optional (unless requesting a resubmit)')"
+                            rows="3"
                             :data-test="'review-note-'.$flag->id"
                         />
 
-                        <flux:button
-                            size="sm"
-                            variant="primary"
-                            icon="check"
-                            wire:click="accept({{ $flag->id }})"
-                            :data-test="'accept-flag-'.$flag->id"
-                        >
-                            {{ __('Accept') }}
-                        </flux:button>
+                        <div class="flex flex-wrap items-center gap-3">
+                            <flux:button
+                                size="sm"
+                                variant="primary"
+                                icon="check"
+                                wire:click="accept({{ $flag->id }})"
+                                :data-test="'accept-flag-'.$flag->id"
+                            >
+                                {{ __('Accept') }}
+                            </flux:button>
 
-                        <flux:button
-                            size="sm"
-                            variant="subtle"
-                            icon="x-mark"
-                            wire:click="reject({{ $flag->id }})"
-                            :data-test="'reject-flag-'.$flag->id"
-                        >
-                            {{ __('Reject') }}
-                        </flux:button>
+                            <flux:button
+                                size="sm"
+                                variant="filled"
+                                icon="arrow-uturn-left"
+                                wire:click="requestResubmit({{ $flag->id }})"
+                                :data-test="'request-resubmit-flag-'.$flag->id"
+                            >
+                                {{ __('Request resubmit') }}
+                            </flux:button>
+
+                            <flux:button
+                                size="sm"
+                                variant="subtle"
+                                icon="x-mark"
+                                wire:click="reject({{ $flag->id }})"
+                                wire:confirm="{{ __('Rejecting is final. The rider cannot send this flag again.') }}"
+                                :data-test="'reject-flag-'.$flag->id"
+                            >
+                                {{ __('Reject') }}
+                            </flux:button>
+                        </div>
                     </div>
                 </div>
             @endforeach
