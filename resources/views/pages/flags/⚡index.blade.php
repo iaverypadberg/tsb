@@ -513,9 +513,6 @@ new #[Title('Flag a road')] class extends Component {
                             </flux:badge>
                         @endforeach
 
-                        @if ($reasons === [])
-                            <flux:text class="px-1 text-sm" data-test="no-reasons">{{ __('Nothing chosen yet') }}</flux:text>
-                        @endif
 
                         <flux:dropdown position="bottom start">
                             <flux:button size="xs" variant="subtle" icon="plus" data-test="reasons-dropdown">
