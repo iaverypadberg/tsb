@@ -1,6 +1,8 @@
 <?php
 
 use App\Actions\RoadFlags\RoadSegmentsInView;
+use App\Actions\RoadFlags\SelectRoad;
+use App\Actions\RoadFlags\StoreRoadFlag;
 use App\Models\RoadFlag;
 use App\Models\RoadSegment;
 use App\Models\User;
@@ -25,6 +27,51 @@ function wayBetween(float $fromLatitude, float $toLatitude, array $attributes = 
     return RoadSegment::factory()
         ->between($fromLatitude, -72.58, $toLatitude, -72.58)
         ->create($attributes);
+}
+
+/**
+ * A flag over one whole way, laid down with its geometry the way the page
+ * lays one down, so that the overlay's spatial query has something to find.
+ */
+function flagOn(
+    RoadSegment $segment,
+    User $rider,
+    string $status = RoadFlag::STATUS_PENDING,
+    string $notes = 'The bridge parapet pushes you out into the lane.',
+): RoadFlag {
+    $flag = app(StoreRoadFlag::class)->handle(
+        $rider,
+        app(SelectRoad::class)->forSegments([$segment->id]),
+        ['No shoulder'],
+        4,
+        $notes,
+    );
+
+    if ($status !== RoadFlag::STATUS_PENDING) {
+        $flag->update(['status' => $status]);
+    }
+
+    return $flag;
+}
+
+/**
+ * What the overlay draws over the usual test view.
+ *
+ * @return array{flags: list<array<string, mixed>>, capped: bool}
+ */
+function overlayInView(bool $on = true, ?int $zoom = null): array
+{
+    return Livewire::test('pages::flags.index')
+        ->set('showFlagged', $on)
+        ->call(
+            'flaggedRoadsInView',
+            44.25,
+            -72.59,
+            44.28,
+            -72.57,
+            $zoom ?? RoadSegmentsInView::MIN_ZOOM,
+        )
+        ->effects['returns'][0];
 }
 
 it('shows the flagging page', function () {
@@ -263,10 +310,10 @@ it('shows every chosen reason in the bank, and lets one be taken out', function 
         ->assertSeeHtml("removeReason('No shoulder')");
 });
 
-it('starts with no reason chosen, and says so', function () {
+it('starts with no reason chosen', function () {
     Livewire::test('pages::flags.index')
         ->assertSet('reasons', [])
-        ->assertSee('Nothing chosen yet');
+        ->assertDontSeeHtml('removeReason(');
 });
 
 it('clears the form once a flag has been sent', function () {
@@ -579,4 +626,146 @@ it('drops the flag being corrected when the rider clears the selection', functio
         ->set('revisingFlagId', $handedBack->id)
         ->call('clearSelection')
         ->assertSet('revisingFlagId', null);
+});
+
+it('starts with the flagged-roads overlay switched off', function () {
+    Livewire::test('pages::flags.index')
+        ->assertSet('showFlagged', false)
+        ->assertSee('Show flagged roads')
+        ->assertDontSee('Accepted — already counting towards the road\'s score');
+});
+
+it('switches the overlay on and tells the map to draw it', function () {
+    Livewire::test('pages::flags.index')
+        ->call('toggleFlaggedRoads')
+        ->assertSet('showFlagged', true)
+        ->assertDispatched('flagged-overlay', visible: true)
+        ->assertSee('Hide flagged roads')
+        ->assertSee('Click a marked road to read what was reported about it.');
+});
+
+it('switches the overlay back off', function () {
+    Livewire::test('pages::flags.index')
+        ->call('toggleFlaggedRoads')
+        ->call('toggleFlaggedRoads')
+        ->assertSet('showFlagged', false)
+        ->assertDispatched('flagged-overlay', visible: false);
+});
+
+it('draws another rider\'s accepted flag on the overlay', function () {
+    $segment = wayBetween(44.26, 44.27, ['name' => 'Elm Street']);
+    $flag = flagOn($segment, User::factory()->create(), RoadFlag::STATUS_ACCEPTED);
+
+    $overlay = overlayInView();
+
+    expect($overlay['capped'])->toBeFalse()
+        ->and($overlay['flags'])->toHaveCount(1)
+        ->and($overlay['flags'][0]['id'])->toBe($flag->id)
+        ->and($overlay['flags'][0]['status'])->toBe(RoadFlag::STATUS_ACCEPTED)
+        ->and($overlay['flags'][0]['own'])->toBeFalse()
+        ->and($overlay['flags'][0]['label'])->toBe('Elm Street')
+        ->and($overlay['flags'][0]['parts'][0]['coordinates'])->not->toBeEmpty();
+});
+
+it('draws the rider\'s own flag before anybody has read it', function () {
+    $segment = wayBetween(44.26, 44.27, ['name' => 'Elm Street']);
+    $flag = flagOn($segment, $this->user);
+
+    $overlay = overlayInView();
+
+    expect($overlay['flags'])->toHaveCount(1)
+        ->and($overlay['flags'][0]['id'])->toBe($flag->id)
+        ->and($overlay['flags'][0]['status'])->toBe(RoadFlag::STATUS_PENDING)
+        ->and($overlay['flags'][0]['own'])->toBeTrue();
+});
+
+it('keeps another rider\'s unread flag off the overlay', function () {
+    $someoneElse = User::factory()->create();
+
+    flagOn(wayBetween(44.26, 44.27, ['name' => 'Elm Street']), $someoneElse);
+    flagOn(wayBetween(44.265, 44.275, ['name' => 'Oak Lane']), $someoneElse, RoadFlag::STATUS_REJECTED);
+    flagOn(wayBetween(44.262, 44.272, ['name' => 'Mill Road']), $someoneElse, RoadFlag::STATUS_RESUBMIT_REQUESTED);
+
+    expect(overlayInView()['flags'])->toBe([]);
+});
+
+it('sends nothing for the overlay while it is switched off', function () {
+    flagOn(wayBetween(44.26, 44.27, ['name' => 'Elm Street']), $this->user, RoadFlag::STATUS_ACCEPTED);
+
+    expect(overlayInView(on: false)['flags'])->toBe([]);
+});
+
+it('sends nothing for the overlay when the map is zoomed out', function () {
+    flagOn(wayBetween(44.26, 44.27, ['name' => 'Elm Street']), $this->user, RoadFlag::STATUS_ACCEPTED);
+
+    expect(overlayInView(zoom: RoadSegmentsInView::MIN_ZOOM - 1)['flags'])->toBe([]);
+});
+
+it('leaves out a flag whose roads are nowhere near the view', function () {
+    flagOn(wayBetween(43.10, 43.11, ['name' => 'Far Away Road']), $this->user, RoadFlag::STATUS_ACCEPTED);
+
+    expect(overlayInView()['flags'])->toBe([]);
+});
+
+it('opens the pop-out on an accepted flag with what was reported', function () {
+    $segment = wayBetween(44.26, 44.27, ['name' => 'Elm Street']);
+    $flag = flagOn(
+        $segment,
+        User::factory()->create(),
+        RoadFlag::STATUS_ACCEPTED,
+        'Logging trucks cross the centre line on the bend.',
+    );
+
+    Livewire::test('pages::flags.index')
+        ->call('showFlaggedDetails', $flag->id)
+        ->assertSet('showingFlaggedDetails', true)
+        ->assertSet('flaggedDetails.own', false)
+        ->assertSee('Elm Street')
+        ->assertSee('Accepted')
+        ->assertSee('No shoulder')
+        ->assertSee('Dangerous')
+        ->assertSee('Logging trucks cross the centre line on the bend.')
+        ->assertDontSee('Your flag');
+});
+
+it('marks the pop-out as the rider\'s own flag when it is theirs', function () {
+    $flag = flagOn(wayBetween(44.26, 44.27, ['name' => 'Elm Street']), $this->user);
+
+    Livewire::test('pages::flags.index')
+        ->call('showFlaggedDetails', $flag->id)
+        ->assertSet('showingFlaggedDetails', true)
+        ->assertSet('flaggedDetails.own', true)
+        ->assertSee('Your flag')
+        ->assertSee('Waiting');
+});
+
+it('refuses the pop-out on another rider\'s unread flag', function () {
+    $flag = flagOn(wayBetween(44.26, 44.27, ['name' => 'Elm Street']), User::factory()->create());
+
+    Livewire::test('pages::flags.index')
+        ->call('showFlaggedDetails', $flag->id)
+        ->assertForbidden();
+});
+
+it('names every road a flag runs along in the pop-out', function () {
+    $first = wayBetween(44.26, 44.27, ['ref' => 'VT 12']);
+    wayBetween(44.27, 44.28, ['ref' => 'VT 12']);
+
+    $flag = flagOn($first, $this->user, RoadFlag::STATUS_ACCEPTED);
+
+    Livewire::test('pages::flags.index')
+        ->call('showFlaggedDetails', $flag->id)
+        ->assertSet('flaggedDetails.label', 'VT 12');
+});
+
+it('puts the pop-out away when the overlay is switched off', function () {
+    $flag = flagOn(wayBetween(44.26, 44.27, ['name' => 'Elm Street']), $this->user);
+
+    Livewire::test('pages::flags.index')
+        ->call('toggleFlaggedRoads')
+        ->call('showFlaggedDetails', $flag->id)
+        ->assertSet('showingFlaggedDetails', true)
+        ->call('toggleFlaggedRoads')
+        ->assertSet('showingFlaggedDetails', false)
+        ->assertSet('flaggedDetails', null);
 });

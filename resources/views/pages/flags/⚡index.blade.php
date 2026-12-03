@@ -1,6 +1,8 @@
 <?php
 
 use App\Actions\RoadFlags\FlagAsSelection;
+use App\Actions\RoadFlags\FlaggedRoadDetails;
+use App\Actions\RoadFlags\FlaggedRoadsInView;
 use App\Actions\RoadFlags\FlagGeometry;
 use App\Actions\RoadFlags\RoadSegmentsInView;
 use App\Actions\RoadFlags\RoadSelection;
@@ -15,6 +17,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use Livewire\Attributes\Computed;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Renderless;
 use Livewire\Attributes\Title;
 use Livewire\Component;
@@ -79,6 +82,32 @@ new #[Title('Flag a road')] class extends Component {
     public string $notes = '';
 
     /**
+     * Whether the map is drawing the flags that already cover these roads.
+     *
+     * Off to begin with: a rider arrives here to report a road, and an
+     * overlay drawn over the danger colours before they have asked for it
+     * is one more thing to read past.
+     */
+    public bool $showFlagged = false;
+
+    /**
+     * Whether the pop-out is open, held here rather than in the browser so
+     * that a re-render of the page cannot leave it disagreeing with itself.
+     */
+    public bool $showingFlaggedDetails = false;
+
+    /**
+     * What the pop-out says about the flag it was opened on.
+     *
+     * Locked because it is read back out of the database on every open, so
+     * nothing the browser sent about it is worth keeping.
+     *
+     * @var array<string, mixed>|null
+     */
+    #[Locked]
+    public ?array $flaggedDetails = null;
+
+    /**
      * Take the ends where the rider dropped them.
      */
     public function setTrim(float $start, float $end): void
@@ -134,6 +163,68 @@ new #[Title('Flag a road')] class extends Component {
             'zoomed_out' => false,
             'capped' => count($roads) >= RoadSegmentsInView::MAX_SEGMENTS,
         ];
+    }
+
+    /**
+     * The flags already covering roads under the map's current view.
+     *
+     * @return array{flags: list<array{id: int, label: string, status: string, own: bool, parts: list<array{coordinates: list<array{float, float}>}>}>, capped: bool}
+     */
+    #[Renderless]
+    public function flaggedRoadsInView(
+        float $south,
+        float $west,
+        float $north,
+        float $east,
+        int $zoom,
+        FlaggedRoadsInView $flaggedRoadsInView,
+    ): array {
+        // The toggle has been through the browser since it was set, so the
+        // answer is the one the server holds: an overlay that is off sends
+        // nothing back, whatever the map asks for.
+        if (! $this->showFlagged || $zoom < RoadSegmentsInView::MIN_ZOOM) {
+            return ['flags' => [], 'capped' => false];
+        }
+
+        return $flaggedRoadsInView->handle(Auth::user(), $south, $west, $north, $east);
+    }
+
+    /**
+     * Show or hide the flags that already cover these roads.
+     *
+     * The map lives behind `wire:ignore`, so it is told in an event rather
+     * than by being re-rendered: rebuilding it would throw away the view
+     * the rider had panned and zoomed to.
+     */
+    public function toggleFlaggedRoads(): void
+    {
+        $this->showFlagged = ! $this->showFlagged;
+
+        // Nothing is drawn to still be asking about.
+        if (! $this->showFlagged) {
+            $this->closeFlaggedDetails();
+        }
+
+        $this->dispatch('flagged-overlay', visible: $this->showFlagged);
+    }
+
+    /**
+     * Open the pop-out on one of the flags drawn on the overlay.
+     */
+    public function showFlaggedDetails(RoadFlag $flag, FlaggedRoadDetails $flaggedRoadDetails): void
+    {
+        $this->authorize('viewOnMap', $flag);
+
+        $this->flaggedDetails = $flaggedRoadDetails->handle($flag, own: $flag->user_id === Auth::id());
+        $this->showingFlaggedDetails = true;
+    }
+
+    /**
+     * Put the pop-out away and forget what was in it.
+     */
+    public function closeFlaggedDetails(): void
+    {
+        $this->reset('showingFlaggedDetails', 'flaggedDetails');
     }
 
     /**
@@ -450,21 +541,65 @@ new #[Title('Flag a road')] class extends Component {
         </flux:text>
     </div>
 
-    <flux:text class="text-sm" data-test="map-hint">
-        @if ($this->hasSelection)
-            {{ __('Drag either end of the road in to pick out part of it, or click another road.') }}
-        @else
-            {{ __('Zoom in to select a road. Click a road to select all of it.') }}
-        @endif
-    </flux:text>
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <flux:text class="text-sm" data-test="map-hint">
+            @if ($this->hasSelection)
+                {{ __('Drag either end of the road in to pick out part of it, or click another road.') }}
+            @else
+                {{ __('Zoom in to select a road. Click a road to select all of it.') }}
+            @endif
+
+            @if ($showFlagged)
+                {{ __('Click a marked road to read what was reported about it.') }}
+            @endif
+        </flux:text>
+
+        <flux:button
+            size="sm"
+            :variant="$showFlagged ? 'primary' : 'subtle'"
+            icon="flag"
+            wire:click="toggleFlaggedRoads"
+            :aria-pressed="$showFlagged ? 'true' : 'false'"
+            data-test="toggle-flagged"
+        >
+            {{ $showFlagged ? __('Hide flagged roads') : __('Show flagged roads') }}
+        </flux:button>
+    </div>
 
     <div
         wire:ignore
-        x-data="segmentFlagger(@js($this->mapCentre), @js(\App\Actions\RoadFlags\RoadSegmentsInView::MIN_ZOOM))"
+        x-data="segmentFlagger(@js($this->mapCentre), @js(\App\Actions\RoadFlags\RoadSegmentsInView::MIN_ZOOM), @js($showFlagged))"
         x-on:flag-form-focus.window="$el.scrollIntoView({ behavior: 'smooth', block: 'start' })"
         class="h-[22rem] w-full overflow-hidden rounded-xl border border-neutral-200 sm:h-[34rem] dark:border-neutral-700"
         data-test="flag-map"
     ></div>
+
+    @if ($showFlagged)
+        {{--
+            What the lines on the overlay mean. The hex is the twin of
+            FLAGGED_COLOR in resources/js/danger.js, which draws them, so a
+            change to one is a change to both. The dash is repeated here
+            rather than described, because solid against broken is the only
+            thing telling the two apart on the map.
+        --}}
+        <div class="flex flex-wrap items-center gap-x-6 gap-y-2" data-test="flagged-key">
+            <span class="flex items-center gap-2">
+                <svg width="28" height="10" viewBox="0 0 28 10" aria-hidden="true" class="shrink-0">
+                    <line x1="2" y1="5" x2="26" y2="5" stroke="#4b9cf9" stroke-width="5" stroke-linecap="round" />
+                </svg>
+
+                <flux:text class="text-sm">{{ __('Accepted') }}</flux:text>
+            </span>
+
+            <span class="flex items-center gap-2">
+                <svg width="28" height="10" viewBox="0 0 28 10" aria-hidden="true" class="shrink-0">
+                    <line x1="2" y1="5" x2="26" y2="5" stroke="#898781" stroke-width="5" stroke-linecap="round" />
+                </svg>
+
+                <flux:text class="text-sm">{{ __('Yours, under review') }}</flux:text>
+            </span>
+        </div>
+    @endif
 
     @error('selection')
         <flux:callout variant="danger" icon="exclamation-triangle">{{ $message }}</flux:callout>
@@ -642,4 +777,79 @@ new #[Title('Flag a road')] class extends Component {
             </div>
         @endif
     </div>
+
+    {{--
+        What one already-flagged stretch says, for the overlay.
+
+        Flux takes focus into the flyout, holds it there, and closes on a
+        click outside or on escape. Its open state is bound to the component
+        rather than kept in the browser on purpose: this page re-renders on
+        every reason ticked and every road clicked, and a panel that holds
+        its own hidden state does not reliably survive being morphed.
+    --}}
+    <flux:modal
+        name="flagged-details"
+        flyout
+        wire:model.self="showingFlaggedDetails"
+        class="md:w-96"
+        data-test="flagged-details"
+    >
+        @if ($flaggedDetails !== null)
+            <div class="space-y-6">
+                <div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <flux:badge size="sm" :color="$flaggedDetails['status_color']">
+                            {{ __($flaggedDetails['status_label']) }}
+                        </flux:badge>
+
+                        @if ($flaggedDetails['own'])
+                            <flux:badge size="sm" variant="pill" color="violet" data-test="flagged-own">
+                                {{ __('Your flag') }}
+                            </flux:badge>
+                        @endif
+                    </div>
+
+                    <flux:heading size="lg" class="mt-2">{{ $flaggedDetails['label'] }}</flux:heading>
+
+                    <flux:text class="mt-1 text-sm tabular-nums">
+                        {{ number_format($flaggedDetails['length_km'], 1) }} km
+                        @if (filled($flaggedDetails['reported_on']))
+                            · {{ __('reported :date', ['date' => $flaggedDetails['reported_on']]) }}
+                        @endif
+                    </flux:text>
+                </div>
+
+                <flux:separator />
+
+                <div>
+                    <flux:heading size="sm">{{ __('Issues Tags') }}</flux:heading>
+
+                    <div class="mt-2 flex flex-wrap gap-2" data-test="flagged-reasons">
+                        @foreach ($flaggedDetails['reasons'] as $reason)
+                            <flux:badge
+                                size="sm"
+                                variant="pill"
+                                color="amber"
+                                wire:key="flagged-reason-{{ $loop->index }}"
+                            >
+                                {{ __($reason) }}
+                            </flux:badge>
+                        @endforeach
+                    </div>
+                </div>
+
+                <div>
+                    <flux:heading size="sm">{{ __('Severity') }}</flux:heading>
+
+                    <flux:text class="mt-1">{{ __($flaggedDetails['severity_label']) }}</flux:text>
+                </div>
+
+                <div>
+                    <flux:heading size="sm">{{ __('Description') }}</flux:heading>
+
+                    <flux:text class="mt-1" data-test="flagged-notes">{{ $flaggedDetails['notes'] }}</flux:text>
+                </div>
+            </div>
+        @endif
+    </flux:modal>
 </div>

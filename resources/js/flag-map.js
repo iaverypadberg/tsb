@@ -1,5 +1,5 @@
 import L from 'leaflet';
-import { dangerColor, drawFlagParts, SELECTED_COLOR, tileLayer } from './danger.js';
+import { dangerColor, drawFlagParts, FLAGGED_COLOR, FLAGGED_REVIEW_COLOR, SELECTED_COLOR, tileLayer } from './danger.js';
 
 /**
  * How long to wait after the map stops moving before asking for the roads
@@ -14,11 +14,19 @@ const RELOAD_DELAY_MS = 300;
  * pane fixes the stacking whatever order things are drawn in.
  *
  * The numbers sit above Leaflet's overlay pane (400) and, for the handles,
- * above its marker and tooltip panes (600 and 650) as well.
+ * above its marker and tooltip panes (600 and 650) as well. The flagged
+ * overlay goes between the roads and the selected one: a rider who has
+ * just clicked a road needs to still see which one they picked, even where
+ * somebody has already flagged it.
  */
 const SELECTION_PANE = 'flagSelection';
 const HANDLE_PANE = 'flagHandles';
-const PANE_Z_INDEX = { [SELECTION_PANE]: 450, [HANDLE_PANE]: 680 };
+const FLAGGED_PANE = 'flaggedOverlay';
+const PANE_Z_INDEX = {
+    [FLAGGED_PANE]: 440,
+    [SELECTION_PANE]: 450,
+    [HANDLE_PANE]: 680,
+};
 
 /**
  * How much more than the visible map to fetch roads for. Half a screen in
@@ -36,6 +44,14 @@ const VIEW_PADDING = 0.5;
  * are one element that Leaflet scales during the zoom and repaints once.
  * The selected road stays SVG: there is only ever one of it, and the drag
  * handles need real elements to take pointer events.
+ *
+ * The flagged-roads overlay has to stay SVG for a different reason. Leaflet
+ * gives an SVG pane `pointer-events: none` and turns them back on for the
+ * paths inside it, so a click only stops at the overlay where a line
+ * actually is and falls through to the roads everywhere else. A canvas
+ * takes events across its whole surface, and a canvas sitting over the
+ * roads would swallow every click meant for one. MAX_FLAGS on the server is
+ * what keeps the element count down instead.
  */
 const ROAD_PADDING = 0.25;
 
@@ -184,16 +200,26 @@ document.addEventListener('alpine:init', () => {
      * under the current view, and what a click turned into. The browser
      * decides nothing about geometry, it only draws what it is handed.
      */
-    window.Alpine.data('segmentFlagger', (centre = [44.26, -72.58], minZoom = 14) => ({
+    window.Alpine.data('segmentFlagger', (centre = [44.26, -72.58], minZoom = 14, showFlagged = false) => ({
         map: null,
         roadLayer: null,
         selectionLayer: null,
         handleLayer: null,
+        flaggedLayer: null,
         zoomHint: null,
         reloadTimer: null,
         onSelection: null,
+        onFlaggedOverlay: null,
         renderers: {},
         roadRenderer: null,
+
+        /**
+         * Whether the flags already covering these roads are drawn, and the
+         * area the drawn ones came from. The server is asked again whenever
+         * the map leaves that area, the same way the roads are.
+         */
+        flaggedVisible: showFlagged,
+        flaggedBounds: null,
 
         /**
          * The area the drawn roads came from. While the map stays inside
@@ -233,6 +259,7 @@ document.addEventListener('alpine:init', () => {
             });
 
             this.roadLayer = L.layerGroup().addTo(this.map);
+            this.flaggedLayer = L.layerGroup().addTo(this.map);
             this.selectionLayer = L.layerGroup().addTo(this.map);
             this.handleLayer = L.layerGroup().addTo(this.map);
 
@@ -241,15 +268,105 @@ document.addEventListener('alpine:init', () => {
             this.onSelection = (event) => this.onSelectionChanged(event.detail);
             window.addEventListener('flag-selection', this.onSelection);
 
+            this.onFlaggedOverlay = (event) => this.setFlaggedVisible(event.detail?.visible === true);
+            window.addEventListener('flagged-overlay', this.onFlaggedOverlay);
+
             requestAnimationFrame(() => {
                 this.map.invalidateSize();
                 this.loadRoads();
+                this.loadFlagged();
             });
         },
 
         scheduleReload() {
             clearTimeout(this.reloadTimer);
-            this.reloadTimer = setTimeout(() => this.loadRoads(), RELOAD_DELAY_MS);
+
+            this.reloadTimer = setTimeout(() => {
+                this.loadRoads();
+                this.loadFlagged();
+            }, RELOAD_DELAY_MS);
+        },
+
+        /**
+         * Turn the flagged-roads overlay on or off.
+         *
+         * Whatever was drawn goes either way: turning it off clears it, and
+         * turning it on starts from nothing so that a view the rider panned
+         * away from while it was off is not drawn back.
+         */
+        setFlaggedVisible(visible) {
+            this.flaggedVisible = visible;
+            this.flaggedBounds = null;
+            this.flaggedLayer.clearLayers();
+
+            if (visible) {
+                this.loadFlagged();
+            }
+        },
+
+        /**
+         * Ask the server which flags cover the roads under the view, and
+         * make each of them open its own pop-out.
+         */
+        async loadFlagged() {
+            if (!this.flaggedVisible) {
+                return;
+            }
+
+            const zoom = this.map.getZoom();
+
+            // The roads themselves are not drawn this far out either, so
+            // there is nothing for a flag to sit on.
+            if (zoom < minZoom) {
+                this.flaggedLayer.clearLayers();
+                this.flaggedBounds = null;
+
+                return;
+            }
+
+            if (this.flaggedBounds?.contains(this.map.getBounds())) {
+                return;
+            }
+
+            const area = this.map.getBounds().pad(VIEW_PADDING);
+
+            const { flags, capped } = await this.$wire.flaggedRoadsInView(
+                area.getSouth(),
+                area.getWest(),
+                area.getNorth(),
+                area.getEast(),
+                zoom,
+            );
+
+            // The rider may have switched the overlay off while this was in
+            // flight, and drawing it now would put back what they just hid.
+            if (!this.flaggedVisible) {
+                return;
+            }
+
+            this.flaggedLayer.clearLayers();
+
+            flags.forEach((flag) => this.drawFlagged(flag));
+
+            this.flaggedBounds = capped ? null : area;
+        },
+
+        /**
+         * One already-flagged stretch, drawn as a single line however many
+         * ways it covers, with a click that asks for its specifics.
+         */
+        drawFlagged(flag) {
+            const drawn = drawFlagParts(L, this.flaggedLayer, flag.parts, {
+                color: flag.status === 'accepted' ? FLAGGED_COLOR : FLAGGED_REVIEW_COLOR,
+                renderer: this.renderers[FLAGGED_PANE],
+                interactive: true
+            });
+
+            // Every line takes the click, so the casing's width counts as
+            // part of the target. The tooltip goes on the top one alone, or
+            // crossing from one to the other flickers it.
+            drawn.forEach((line) => line.on('click', () => this.$wire.showFlaggedDetails(flag.id)));
+            drawn[drawn.length - 1]?.bindTooltip(flag.label, { sticky: true });
         },
 
         /**
@@ -477,6 +594,7 @@ document.addEventListener('alpine:init', () => {
 
         destroy() {
             window.removeEventListener('flag-selection', this.onSelection);
+            window.removeEventListener('flagged-overlay', this.onFlaggedOverlay);
             clearTimeout(this.reloadTimer);
             this.map?.remove();
             this.map = null;

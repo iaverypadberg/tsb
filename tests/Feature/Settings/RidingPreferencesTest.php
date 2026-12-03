@@ -67,12 +67,16 @@ it('falls back to the normal threshold if the stored value is nonsense', functio
     expect($user->refresh()->dangerThreshold())->toBe(RouteAnalysis::THRESHOLDS['normal']);
 });
 
-it('links to riding settings from the settings nav', function () {
-    $this->actingAs(User::factory()->create())
-        ->get(route('profile.edit'))
-        ->assertOk()
-        ->assertSee(route('riding.edit'));
-});
+// TEMP: the Riding item is commented out of the settings nav in
+// resources/views/pages/settings/layout.blade.php while rider type is shelved.
+// The page itself is still routed and still guarded, which the tests either
+// side of this one cover; it is only the link into it that is gone.
+// it('links to riding settings from the settings nav', function () {
+//     $this->actingAs(User::factory()->create())
+//         ->get(route('profile.edit'))
+//         ->assertOk()
+//         ->assertSee(route('riding.edit'));
+// });
 
 it('keeps guests out of riding settings', function () {
     $this->get(route('riding.edit'))->assertRedirect(route('login'));

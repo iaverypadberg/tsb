@@ -16,6 +16,22 @@ export const SAFE_COLOR = '#898781';
  */
 export const SELECTED_COLOR = '#7c3aed';
 
+/**
+ * A road somebody has already flagged, on the overlay that shows them.
+ *
+ * A dark neutral rather than a step of any ramp. "This has been reported"
+ * is not a magnitude, so it must not read as one: anything on the danger
+ * yellows-to-reds would say the road is a certain amount of bad, and the
+ * traffic teals and blues already mean how busy it is. Violet is taken by
+ * the road the rider has picked out to flag, which is the one thing on the
+ * map that must never be confused with a road already flagged.
+ *
+ * The twin of FLAGGED_COLOR in the key on the flagging page, which is
+ * server-rendered; a change to one is a change to both.
+ */
+export const FLAGGED_COLOR = '#4b9cf9';
+export const FLAGGED_REVIEW_COLOR = '#898781';
+
 export const DANGER_SCALE = [
     { upTo: 69, color: '#ffd166', label: 'Moderate' },
     { upTo: 89, color: '#fb8500', label: 'Bad' },
@@ -73,16 +89,23 @@ export function tileLayer(L) {
  * one pair at a time lets each casing paint over the end of the line before
  * it, nicking a white gap into the road at every join.
  *
- * The lines take no clicks of their own, so clicking a highlighted road
- * still reaches the road underneath it.
+ * The lines take no clicks of their own by default, so clicking a
+ * highlighted road still reaches the road underneath it. `interactive`
+ * reverses that for the flagged-roads overlay, where the highlight is the
+ * thing being clicked rather than a marking over something else: both
+ * lines then take clicks, and both are returned, so that the casing's
+ * width is part of the target and not a dead border around it.
  *
  * @param {object} options `renderer` puts the lines in a given Leaflet
  *                         renderer, and so in its pane; `color` overrides
- *                         the selected-road violet.
- * @returns {Array} the drawn layer, so the caller can fit the map to it
+ *                         the selected-road violet; `dashArray` breaks the
+ *                         line up; `interactive` makes it clickable and
+ *                         stops the click carrying on to the map.
+ * @returns {Array} the drawn layers, so the caller can fit the map to them
+ *                  and bind to them
  */
 export function drawFlagParts(L, layer, parts, options = {}) {
-    const { color = SELECTED_COLOR, renderer } = options;
+    const { color = SELECTED_COLOR, renderer, interactive = false, dashArray = null } = options;
 
     const strands = (parts ?? [])
         .map((part) => part.coordinates)
@@ -92,9 +115,12 @@ export function drawFlagParts(L, layer, parts, options = {}) {
         return [];
     }
 
-    const style = { renderer, interactive: false };
+    // A click that lands on one of these is about this flag and nothing
+    // else, so it stops here rather than also reaching the map.
+    const style = { renderer, interactive, bubblingMouseEvents: !interactive };
 
-    L.polyline(strands, { color: '#ffffff', weight: 10, opacity: 0.9, ...style }).addTo(layer);
+    const casing = L.polyline(strands, { color: '#ffffff', weight: 10, opacity: 0.9, ...style }).addTo(layer);
+    const line = L.polyline(strands, { color, weight: 6, opacity: 1, dashArray, ...style }).addTo(layer);
 
-    return [L.polyline(strands, { color, weight: 6, opacity: 1, ...style }).addTo(layer)];
+    return interactive ? [casing, line] : [line];
 }
