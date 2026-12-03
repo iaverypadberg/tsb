@@ -81,7 +81,9 @@ new #[Title('Routes')] class extends Component {
 <div class="flex h-full w-full flex-1 flex-col gap-6">
     <div>
         <flux:heading size="xl">{{ __('Routes') }}</flux:heading>
-
+        <flux:text class="list-inside list-disc space-y-1 italic text-neutral-500 dark:text-neutral-400">
+            {{ __('Route analysis is currently only available in Vermont.') }}
+        </flux:text>
         <flux:text class="mt-1">
                 {{ __('Upload a GPX file to see relevant traffic data on your route.') }}
         </flux:text>

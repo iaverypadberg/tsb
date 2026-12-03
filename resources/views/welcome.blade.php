@@ -333,9 +333,9 @@
 
                 <div class="mx-auto flex min-h-svh max-w-5xl flex-col items-center justify-center gap-8 px-6 pt-16 pb-20 text-center">
                     <div class="flex flex-col items-center gap-6">
-                        <div class="flex size-20 items-center justify-center rounded-2xl bg-accent-content text-accent-foreground shadow-sm">
+                        {{-- <div class="flex size-20 items-center justify-center rounded-2xl bg-accent-content text-accent-foreground shadow-sm">
                             <x-app-logo-icon class="size-11 fill-current text-white dark:text-black" />
-                        </div>
+                        </div> --}}
 
                         <h1 class="text-5xl font-semibold tracking-tight text-zinc-950 sm:text-6xl dark:text-white">
                             {{ config('app.name', 'Laravel') }}
@@ -348,16 +348,6 @@
                         <p class="max-w-xl text-base text-zinc-600 dark:text-zinc-400">
                             {{ __("Upload your route to see traffic, speed limits and crash history.") }}
                         </p>
-
-                        <div>
-                            <p class="max-w-xl text-base font-bold text-zinc-600 dark:text-zinc-400">
-                                {{ __("States where mapping is supported:") }}
-                            </p>
-                            <ul class="list-inside list-disc space-y-1 text-neutral-500 dark:text-neutral-400">
-                                <li>{{ __("Vermont") }}</li>
-                            
-                            </ul>
-                        </div>
 
                     </div>
 
