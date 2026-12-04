@@ -37,7 +37,7 @@ class FlaggedRoadDetails
             'status_label' => $flag->statusLabel(),
             'status_color' => $flag->statusColor(),
             'own' => $own,
-            'reasons' => array_values($flag->reasons ?? []),
+            'reasons' => $flag->reasons ?? [],
             'severity_label' => $flag->severityLabel(),
             'length_km' => $flag->lengthKm(),
             'reported_on' => $flag->created_at?->toFormattedDateString() ?? '',

@@ -82,7 +82,7 @@ class FlaggedRoadsInView
      * clicking anywhere along it asks about the one flag, and so that the
      * white casing under it is not nicked by a join at every way.
      *
-     * @param  list<object>  $rows
+     * @param  array<int, object>  $rows  As `DB::select` hands them back.
      * @return list<array{id: int, label: string, status: string, own: bool, parts: list<array{coordinates: list<array{float, float}>}>}>
      */
     private function groupByFlag(array $rows, User $viewer): array

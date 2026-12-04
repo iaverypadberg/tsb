@@ -51,8 +51,7 @@ class ImportCrashes extends Command
 
     public function handle(ReadCrashCsv $read, StoreCrashes $store): int
     {
-        $argument = $this->argument('path');
-        $path = is_string($argument) ? $argument : '';
+        $path = $this->argument('path');
 
         $files = $this->files($path);
 
