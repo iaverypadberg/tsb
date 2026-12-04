@@ -13,6 +13,31 @@ jobs:
   ci:
     runs-on: ubuntu-latest
 
+    services:
+      postgres:
+        # The same image as docker-compose, so PostGIS and pgRouting behave
+        # here as they do locally.
+        image: pgrouting/pgrouting:17-3.5-3.7
+        env:
+          POSTGRES_DB: bad_roads
+          POSTGRES_USER: bad_roads
+          POSTGRES_PASSWORD: secret
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U bad_roads -d bad_roads"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DB_CONNECTION: pgsql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 5432
+      DB_DATABASE: bad_roads
+      DB_USERNAME: bad_roads
+      DB_PASSWORD: secret
+
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -30,6 +55,12 @@ jobs:
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: '22'
+
+      # phpunit.xml runs the suite against its own database, which the service
+      # container does not create. Done through the image's own client so the
+      # runner needs no psql of its own.
+      - name: Create the test database
+        run: docker exec ${{ job.services.postgres.id }} createdb -U bad_roads -O bad_roads bad_roads_testing
 
       - name: Setup Application
         run: composer setup
